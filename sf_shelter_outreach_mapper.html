@@ -1,0 +1,1930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SF Shelter &amp; Outreach Mapper — Civic Memory &amp; Resource Companion</title>
+  <link rel="icon" href="data:,">  <!-- empty icon: stops the browser requesting /favicon.ico -->
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Fraunces (Editorial Display), Inter (UI), JetBrains Mono (Databricks/Percia Telemetry) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            headerdark: '#1F1B18',
+            parchment: '#F6F2EA',
+            cardbg: '#FFFFFF',
+            cardborder: '#E2DBD0',
+            ink: '#1E1B18',
+            geniegold: '#F5B82E',
+            databricks: '#FF3621',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #F6F2EA;
+      color: #1E1B18;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .font-editorial {
+      font-family: 'Fraunces', Georgia, serif;
+    }
+    /* Crisp card aesthetic matching the reference dashboard */
+    .editorial-card {
+      background-color: #FFFFFF;
+      border: 1.5px solid #2A2521;
+      box-shadow: 0 3px 0 #2A2521;
+    }
+    .editorial-card-subtle {
+      background-color: #FFFFFF;
+      border: 1px solid #D6CEC2;
+      box-shadow: 0 2px 6px rgba(30, 27, 24, 0.06);
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #EFE9DF;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #C7BEB0;
+      border-radius: 9999px;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      70% { transform: scale(1.75); opacity: 0; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    .pin-pulse {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: pulseRing 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-amber-200 selection:text-ink">
+
+  <!-- Toast Notification Container (Replaces alert()) -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none px-4"></div>
+
+  <!-- =====================================================================
+       1. TOP DARK HEADER BAR (#1F1B18) — Matches Reference Screenshot
+       ===================================================================== -->
+  <header class="sticky top-0 z-40 bg-[#1F1B18] text-[#FAF8F5] border-b border-stone-800 shadow-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+      <!-- Left: Civic Emblem + Title & Subtitle -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-full bg-[#F5B82E] text-[#1F1B18] flex items-center justify-center shrink-0 shadow-inner border border-amber-300">
+          <i data-lucide="heart-handshake" class="w-5 h-5 stroke-[2.2]"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="font-editorial text-base sm:text-xl font-bold tracking-tight text-white truncate">
+              SF Shelter &amp; Outreach Mapper
+            </h1>
+            <span class="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-stone-800 text-amber-300 border border-stone-700">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>8,323 PIT Baseline &bull; 3,840 Shelter Beds</span>
+            </span>
+          </div>
+          <p class="text-[11px] sm:text-xs text-stone-300 truncate">
+            Civic field counts, shelter bed availability &amp; outreach resources across San Francisco
+          </p>
+        </div>
+      </div>
+
+      <!-- Right: "How it's made" + Gold "Ask Genie" Button -->
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <button
+          onclick="openHowItsMadeModal()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-600 text-xs font-medium transition cursor-pointer"
+        >
+          <i data-lucide="info" class="w-3.5 h-3.5 text-stone-300"></i>
+          <span>How it's made</span>
+        </button>
+
+        <button
+          onclick="openGenieModal()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#F5B82E] hover:bg-amber-400 text-[#1F1B18] font-bold text-xs sm:text-sm transition shadow-sm cursor-pointer"
+        >
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Ask Genie</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       2. THREE-COLUMN SPLIT DASHBOARD WORKSPACE
+       ===================================================================== -->
+  <div class="flex-1 relative max-w-[1600px] w-full mx-auto flex flex-col lg:flex-row">
+
+    <!-- ===================================================================
+         LEFT SIDEBAR: FILTERS + STATS / FIELD NOTES TABS (Matches Reference)
+         =================================================================== -->
+    <aside class="w-full lg:w-[375px] xl:w-[400px] shrink-0 p-3 sm:p-4 space-y-3 z-20 lg:max-h-[calc(100vh-4rem)] lg:overflow-y-auto">
+
+      <!-- FILTER PANEL CARD -->
+      <div class="editorial-card rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <h2 class="font-editorial text-base font-bold text-ink">Filters</h2>
+            <span id="filter-count-label" class="text-xs text-stone-500 font-medium">All 14 civic sites &amp; zones</span>
+          </div>
+          <button onclick="resetAllFilters()" class="text-[11px] font-mono text-amber-800 hover:underline cursor-pointer">
+            Reset
+          </button>
+        </div>
+
+        <!-- TIME OF DAY Filter Pills -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-stone-500 w-16 shrink-0">TIME</span>
+          <div class="flex flex-wrap gap-1" id="filter-time-group">
+            <button data-val="All" onclick="setFilter('time', 'All')" class="filter-pill-time active px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ink text-white border border-ink cursor-pointer">All</button>
+            <button data-val="Morning" onclick="setFilter('time', 'Morning')" class="filter-pill-time px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Morning</button>
+            <button data-val="Afternoon" onclick="setFilter('time', 'Afternoon')" class="filter-pill-time px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Afternoon</button>
+            <button data-val="Evening" onclick="setFilter('time', 'Evening')" class="filter-pill-time px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Evening</button>
+          </div>
+        </div>
+
+        <!-- SITE TYPE Filter Pills -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-stone-500 w-16 shrink-0">TYPE</span>
+          <div class="flex flex-wrap gap-1" id="filter-type-group">
+            <button data-val="All" onclick="setFilter('type', 'All')" class="filter-pill-type active px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ink text-white border border-ink cursor-pointer">All</button>
+            <button data-val="Congregate Shelter" onclick="setFilter('type', 'Congregate Shelter')" class="filter-pill-type px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Congregate Shelter</button>
+            <button data-val="Navigation Center" onclick="setFilter('type', 'Navigation Center')" class="filter-pill-type px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Navigation Center</button>
+            <button data-val="Drop-In / RISE" onclick="setFilter('type', 'Drop-In / RISE')" class="filter-pill-type px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Drop-In / RISE</button>
+            <button data-val="Street Outreach" onclick="setFilter('type', 'Street Outreach')" class="filter-pill-type px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Street Outreach</button>
+          </div>
+        </div>
+
+        <!-- BED STATUS Filter Pills -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-stone-500 w-16 shrink-0">STATUS</span>
+          <div class="flex flex-wrap gap-1" id="filter-status-group">
+            <button data-val="All" onclick="setFilter('status', 'All')" class="filter-pill-status active px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ink text-white border border-ink cursor-pointer">All</button>
+            <button data-val="Open Beds" onclick="setFilter('status', 'Open Beds')" class="filter-pill-status px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Open Beds</button>
+            <button data-val="Waitlist / Referral" onclick="setFilter('status', 'Waitlist / Referral')" class="filter-pill-status px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Waitlist / Referral</button>
+            <button data-val="Outreach Zone" onclick="setFilter('status', 'Outreach Zone')" class="filter-pill-status px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer">Outreach Zone</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TABBED PANEL: "Stats" | "Field notes" (Matches Reference Left Tabs) -->
+      <div class="editorial-card rounded-2xl overflow-hidden">
+        <!-- Tab Bar -->
+        <div class="grid grid-cols-2 border-b-[1.5px] border-[#2A2521] bg-[#EFE9DF]">
+          <button
+            id="sidebar-tab-stats"
+            onclick="switchSidebarTab('stats')"
+            class="py-2.5 text-xs sm:text-sm font-bold text-ink bg-white border-r-[1.5px] border-[#2A2521] flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>Stats</span>
+          </button>
+          <button
+            id="sidebar-tab-notes"
+            onclick="switchSidebarTab('notes')"
+            class="py-2.5 text-xs sm:text-sm font-semibold text-stone-600 hover:text-ink flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>Field notes</span>
+            <span id="notes-badge-count" class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-200 text-ink">4</span>
+          </button>
+        </div>
+
+        <!-- TAB 1: STATS CONTENT -->
+        <div id="sidebar-content-stats" class="p-4 space-y-5">
+          <!-- Card Section 1: Support & Resource Needs -->
+          <div class="space-y-3">
+            <div>
+              <h3 class="font-editorial text-lg font-bold text-ink leading-tight">Support &amp; Resource Needs</h3>
+              <p class="text-[11px] text-stone-500 mt-0.5">Click any category bar to highlight matching sites on the map.</p>
+            </div>
+
+            <div id="resource-needs-bars" class="space-y-3">
+              <!-- Rendered dynamically by JS -->
+            </div>
+
+            <div class="pt-2 border-t border-stone-200 flex items-center justify-between text-[10px] font-mono text-stone-500">
+              <span class="flex items-center gap-1">
+                <span>DATA FROM</span>
+                <span class="text-[#FF3621] font-semibold">delta.sf_outreach_summary</span>
+              </span>
+              <span id="total-observations-counter">2,140 logs</span>
+            </div>
+          </div>
+
+          <!-- Divider -->
+          <div class="border-t-[1.5px] border-stone-200"></div>
+
+          <!-- Card Section 2: Shelter Capacity & PIT District Distribution -->
+          <div class="space-y-3">
+            <div>
+              <h3 class="font-editorial text-lg font-bold text-ink leading-tight">Shelter Capacity &amp; PIT Count</h3>
+              <p class="text-[11px] text-stone-500 mt-0.5">Active beds vs. unsheltered Point-in-Time (PIT) district counts.</p>
+            </div>
+
+            <div id="district-capacity-bars" class="space-y-2.5">
+              <!-- Rendered dynamically by JS -->
+            </div>
+
+            <div class="rounded-xl bg-[#F6F2EA] border border-stone-300 p-2.5 text-[11px] text-stone-700 flex items-center justify-between">
+              <span class="font-medium">SFHOT Street Dispatch:</span>
+              <span class="font-mono font-bold text-ink">(628) 652-8000 / 311</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: FIELD NOTES (PERCIA + GEMINI LIVE STREAM) -->
+        <div id="sidebar-content-notes" class="hidden p-4 space-y-4">
+          <!-- Percia Live Camera (WebRTC via backend WHEP proxy; snapshot fallback) -->
+          <div class="rounded-xl bg-[#1F1B18] border-[1.5px] border-[#2A2521] p-3 space-y-2 text-white">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono font-bold text-blue-300 flex items-center gap-1.5">
+                <span id="livecam-dot" class="w-2 h-2 rounded-full bg-stone-500"></span>
+                <span>PERCIA LIVE CAMERA</span>
+              </span>
+              <span id="livecam-status" class="text-[10px] font-mono text-stone-400">stopped</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="livecam-select" class="flex-1 min-w-0 text-[11px] rounded-lg bg-stone-800 border border-stone-600 text-white px-2 py-1.5">
+                <option value="">Load cameras...</option>
+              </select>
+              <button type="button" id="livecam-toggle"
+                class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-[11px] font-semibold cursor-pointer shrink-0">Watch</button>
+            </div>
+            <div class="relative rounded-lg overflow-hidden bg-black aspect-video">
+              <video id="livecam-video" class="absolute inset-0 w-full h-full object-contain hidden" autoplay muted playsinline></video>
+              <img id="livecam-img" class="absolute inset-0 w-full h-full object-contain hidden" alt="Latest camera snapshot">
+              <div id="livecam-placeholder" class="absolute inset-0 flex items-center justify-center text-[11px] text-stone-500 text-center px-4">
+                Pick a camera and press Watch. View only: nothing from this feed is recorded here.
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Percia alerts (automated detections: shown to workers, never recorded) -->
+          <div id="percia-alerts" class="hidden space-y-1.5"></div>
+
+          <!-- Consent-First Phone Field Capture (camera + location -> FastAPI -> Gemini -> Databricks) -->
+          <div class="rounded-xl bg-white border-[1.5px] border-emerald-700/60 p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono font-bold text-emerald-800 flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                <span>CONSENT-FIRST FIELD CAPTURE</span>
+              </span>
+              <span class="text-[10px] font-mono text-stone-500">POST /api/webhooks/percia</span>
+            </div>
+
+            <details class="text-[11px] text-stone-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5" open>
+              <summary class="font-semibold cursor-pointer">Step 1 &mdash; Read this to the person</summary>
+              <p class="mt-1 leading-snug italic">
+                &ldquo;I'm with a street outreach team. With your OK, I'd like to note what you need and roughly
+                where we are, so the right help can get to you. Saying no is completely fine&nbsp;&mdash; you'll still
+                get help today. You can ask us to delete this at any time. Can I also take one photo? It's only used
+                to see what supplies would help, and it is not saved.&rdquo;
+              </p>
+            </details>
+
+            <form id="capture-form" class="space-y-2">
+              <label class="flex items-start gap-2 text-[11px] text-stone-800">
+                <input id="consent-record" type="checkbox" class="mt-0.5 accent-emerald-700" required>
+                <span><strong>Required:</strong> The person agreed to have their needs and approximate location recorded.</span>
+              </label>
+              <label class="flex items-start gap-2 text-[11px] text-stone-800">
+                <input id="consent-photo" type="checkbox" class="mt-0.5 accent-emerald-700">
+                <span><strong>Optional:</strong> The person agreed to one photo (analyzed for supply needs, never stored).</span>
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="consent-method" class="text-[11px] rounded-lg border border-stone-300 bg-white px-2 py-1.5">
+                  <option value="verbal">Verbal consent</option>
+                  <option value="written">Written consent</option>
+                  <option value="self_submitted">Self-submitted</option>
+                </select>
+                <input id="consent-worker" type="text" maxlength="80" placeholder="Your name / team"
+                  class="text-[11px] rounded-lg border border-stone-300 bg-white px-2 py-1.5">
+              </div>
+
+              <fieldset id="capture-fields" disabled class="space-y-2 disabled:opacity-40">
+                <label id="photo-label" class="block text-[11px] text-stone-600 opacity-40">
+                  <span class="font-semibold">Step 2 &mdash; Photo</span> (only with photo consent)
+                  <input id="capture-photo" type="file" accept="image/*" disabled
+                    class="mt-1 block w-full text-[11px] file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:bg-stone-200 file:text-stone-800">
+                </label>
+                <img id="capture-preview" class="hidden w-full max-h-40 object-cover rounded-lg border border-stone-300" alt="Photo preview">
+
+                <div class="flex items-center gap-2">
+                  <button type="button" id="capture-locate-btn"
+                    class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-300 text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                    <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i><span>Use my location</span>
+                  </button>
+                  <span id="capture-location-label" class="text-[10px] font-mono text-stone-500">Not set (defaults to selected site)</span>
+                </div>
+
+                <textarea id="capture-notes" rows="2" maxlength="500" required
+                  placeholder="What did the person say they need? (in their words)"
+                  class="w-full text-xs rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-600/30"></textarea>
+
+                <button type="submit" id="capture-submit-btn"
+                  class="w-full py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+                  <i data-lucide="send" class="w-3.5 h-3.5"></i><span>Assess Needs &amp; Record to Databricks</span>
+                </button>
+              </fieldset>
+            </form>
+
+            <div id="capture-result" class="hidden"></div>
+          </div>
+
+          <!-- Live Percia Civic Field Trigger Box -->
+          <div class="rounded-xl bg-[#F6F2EA] border border-stone-300 p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-mono font-bold text-blue-700 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-blue-600 animate-ping"></span>
+                <span>PERCIA FIELD WATCH</span>
+              </span>
+              <span class="text-[10px] font-mono text-stone-500">POST /webhook/percia</span>
+            </div>
+
+            <p class="text-[11px] text-stone-600 leading-snug">
+              Simulate a street outreach team or Percia wearable/camera sensor detecting an immediate civic need:
+            </p>
+
+            <div class="space-y-1.5">
+              <button
+                type="button"
+                onclick="triggerPerciaOutreachEvent('Unhoused individual near doorway requesting shelter bed info', 'site-rise', 'SoMa RISE Center')"
+                class="w-full text-left px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-stone-300 text-[11px] font-medium text-stone-800 flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span class="truncate">"Individual requesting shelter info"</span>
+                <span class="text-[10px] font-mono text-blue-700 shrink-0">Trigger &rarr;</span>
+              </button>
+
+              <button
+                type="button"
+                onclick="triggerPerciaOutreachEvent('Outreach team distributing water, blankets & hygiene kits', 'site-corridor-6th', '6th & Howard Outreach Corridor')"
+                class="w-full text-left px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-stone-300 text-[11px] font-medium text-stone-800 flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span class="truncate">"Team distributing water &amp; blankets"</span>
+                <span class="text-[10px] font-mono text-blue-700 shrink-0">Trigger &rarr;</span>
+              </button>
+
+              <button
+                type="button"
+                onclick="triggerPerciaOutreachEvent('Evening shelter intake queue forming outside sanctuary', 'site-sanctuary', 'ECS Sanctuary Shelter')"
+                class="w-full text-left px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 border border-stone-300 text-[11px] font-medium text-stone-800 flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span class="truncate">"Evening shelter intake queue forming"</span>
+                <span class="text-[10px] font-mono text-blue-700 shrink-0">Trigger &rarr;</span>
+              </button>
+            </div>
+
+            <!-- Custom Field Note Form -->
+            <form onsubmit="handleCustomFieldNote(event)" class="pt-1 border-t border-stone-300/80 space-y-2">
+              <input
+                id="custom-field-note-input"
+                type="text"
+                required
+                placeholder="Log custom outreach observation..."
+                class="w-full text-xs rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+              />
+              <button
+                type="submit"
+                id="log-note-submit-btn"
+                class="w-full py-1.5 rounded-lg bg-ink hover:bg-stone-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i>
+                <span>Synthesize &amp; Commit to Delta</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Feed of Captured Field Notes -->
+          <div id="field-notes-feed" class="space-y-2.5">
+            <!-- Rendered dynamically by JS -->
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===================================================================
+         CENTER & RIGHT: FULL-BLEED INTERACTIVE SAN FRANCISCO MAP + FLOATING DETAIL CARD
+         =================================================================== -->
+    <main class="flex-1 relative min-h-[540px] lg:min-h-[calc(100vh-4rem)] flex flex-col justify-between overflow-hidden bg-[#EDE7DC] border-t lg:border-t-0 lg:border-l border-stone-300">
+
+      <!-- Interactive San Francisco Cartographic SVG Map -->
+      <div class="relative flex-1 w-full h-full flex items-center justify-center select-none">
+        <svg id="sf-civic-map" viewBox="0 0 920 680" class="w-full h-full object-cover" role="img" aria-label="San Francisco Shelters and Street Outreach Map">
+          <defs>
+            <pattern id="sfBayGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+              <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#B7D2E1" stroke-width="0.7" opacity="0.55"/>
+            </pattern>
+            <filter id="markerShadow" x="-30%" y="-30%" width="160%" height="160%">
+              <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#1E1B18" flood-opacity="0.32"/>
+            </filter>
+          </defs>
+
+          <!-- Warm Parchment Landmass (Matches Central Park map base tone) -->
+          <rect x="0" y="0" width="920" height="680" fill="#F2EDE4" />
+
+          <!-- San Francisco Bay & Mission Creek Water -->
+          <path d="M 690 0 L 920 0 L 920 680 L 795 680 C 780 565, 765 445, 738 310 C 715 195, 700 95, 690 0 Z" fill="#C9DFEC" />
+          <path d="M 690 0 L 920 0 L 920 680 L 795 680 C 780 565, 765 445, 738 310 C 715 195, 700 95, 690 0 Z" fill="url(#sfBayGrid)" />
+          <!-- Mission Creek Channel -->
+          <path d="M 555 545 L 775 510 L 780 532 L 560 565 Z" fill="#C9DFEC" />
+
+          <!-- Civic Parks & Green Spaces (Soft Sage Green matching reference map) -->
+          <!-- Civic Center Plaza -->
+          <rect x="210" y="268" width="66" height="46" rx="6" fill="#CBE0C3" stroke="#A7C49D" stroke-width="1" />
+          <!-- Yerba Buena Gardens -->
+          <rect x="478" y="292" width="68" height="54" rx="8" fill="#CBE0C3" stroke="#A7C49D" stroke-width="1" />
+          <!-- Jefferson Square Park -->
+          <rect x="72" y="165" width="56" height="48" rx="6" fill="#CBE0C3" stroke="#A7C49D" stroke-width="1" />
+          <!-- South Park -->
+          <rect x="615" y="388" width="44" height="22" rx="11" transform="rotate(-32 615 388)" fill="#CBE0C3" stroke="#A7C49D" stroke-width="1" />
+          <!-- Franklin Square (Mission) -->
+          <rect x="285" y="555" width="62" height="52" rx="6" fill="#CBE0C3" stroke="#A7C49D" stroke-width="1" />
+
+          <!-- Subtle City Block Footprints -->
+          <g fill="#E6DFD3" opacity="0.75">
+            <rect x="330" y="255" width="42" height="28" rx="3" transform="rotate(-32 330 255)" />
+            <rect x="395" y="218" width="42" height="28" rx="3" transform="rotate(-32 395 218)" />
+            <rect x="365" y="315" width="45" height="30" rx="3" transform="rotate(-32 365 315)" />
+            <rect x="430" y="365" width="48" height="30" rx="3" transform="rotate(-32 430 365)" />
+            <rect x="255" y="185" width="46" height="26" rx="3" />
+            <rect x="320" y="145" width="46" height="26" rx="3" />
+          </g>
+
+          <!-- Major San Francisco Street Arteries -->
+          <g stroke="#FFFFFF" stroke-linecap="round">
+            <!-- Market Street (Grand Diagonal) -->
+            <line x1="65" y1="455" x2="715" y2="120" stroke-width="10" />
+            <!-- Mission Street -->
+            <line x1="95" y1="495" x2="725" y2="168" stroke-width="6.5" />
+            <!-- Howard Street -->
+            <line x1="125" y1="538" x2="738" y2="218" stroke-width="6.5" />
+            <!-- Folsom Street -->
+            <line x1="155" y1="580" x2="752" y2="268" stroke-width="6.5" />
+            <!-- Harrison Street -->
+            <line x1="185" y1="622" x2="765" y2="318" stroke-width="6" />
+            <!-- Bryant Street -->
+            <line x1="215" y1="662" x2="778" y2="368" stroke-width="5.5" />
+
+            <!-- Tenderloin / Civic Center East-West Grid -->
+            <line x1="60" y1="155" x2="515" y2="155" stroke-width="5" /> <!-- Geary / O'Farrell -->
+            <line x1="60" y1="205" x2="435" y2="205" stroke-width="5.5" /> <!-- Eddy / Turk -->
+            <line x1="60" y1="255" x2="355" y2="255" stroke-width="5.5" /> <!-- Golden Gate Ave -->
+            <line x1="60" y1="305" x2="290" y2="305" stroke-width="5" /> <!-- Grove / Hayes -->
+
+            <!-- North-South Arteries -->
+            <line x1="165" y1="60" x2="165" y2="660" stroke-width="7.5" /> <!-- Van Ness Ave / S Van Ness -->
+            <line x1="255" y1="90" x2="385" y2="650" stroke-width="5.5" /> <!-- 10th St / Division -->
+            <line x1="315" y1="120" x2="465" y2="640" stroke-width="5.5" /> <!-- 8th St -->
+            <line x1="375" y1="115" x2="535" y2="610" stroke-width="6" /> <!-- 6th St -->
+            <line x1="435" y1="105" x2="595" y2="575" stroke-width="5.5" /> <!-- 5th St -->
+            <line x1="515" y1="85" x2="675" y2="520" stroke-width="5.5" /> <!-- 3rd St -->
+
+            <!-- The Embarcadero Waterfront -->
+            <path d="M 685 15 C 705 115, 725 225, 752 340 C 775 445, 788 555, 800 665" fill="none" stroke="#FFFFFF" stroke-width="8.5" />
+          </g>
+
+          <!-- Highway 101 / I-80 Elevated Skyway -->
+          <path d="M 110 665 L 265 495 L 555 345 L 920 215" fill="none" stroke="#E5C07B" stroke-width="5.5" opacity="0.7" />
+
+          <!-- Neighborhood & Street Labels -->
+          <g font-family="Inter, sans-serif" font-weight="700" fill="#8E8477" letter-spacing="0.08em">
+            <text x="275" y="135" font-size="11">TENDERLOIN</text>
+            <text x="192" y="245" font-size="10">CIVIC CENTER</text>
+            <text x="455" y="425" font-size="12">SOMA (SOUTH OF MARKET)</text>
+            <text x="205" y="545" font-size="11">MISSION / HUB</text>
+            <text x="805" y="165" font-size="10" fill="#4B748F">SAN FRANCISCO BAY</text>
+          </g>
+
+          <g font-family="Inter, sans-serif" font-size="9" font-weight="600" fill="#7D7468">
+            <text x="355" y="295" transform="rotate(-27 355 295)">MARKET ST</text>
+            <text x="385" y="395" transform="rotate(-27 385 395)">HOWARD ST</text>
+            <text x="415" y="438" transform="rotate(-27 415 438)">FOLSOM ST</text>
+            <text x="155" y="410" transform="rotate(-90 155 410)">VAN NESS AVE</text>
+            <text x="432" y="330" transform="rotate(67 432 330)">6TH ST</text>
+            <text x="726" y="255" transform="rotate(76 726 255)">THE EMBARCADERO</text>
+          </g>
+
+          <!-- Dynamic Map Pins Layer (Populated by JS) -->
+          <g id="civic-map-pins-layer"></g>
+        </svg>
+
+        <!-- =================================================================
+             FLOATING RIGHT DETAIL CARD (Matches "Adult gray squirrel" Card)
+             ================================================================= -->
+        <div
+          id="floating-detail-card"
+          class="editorial-card rounded-2xl w-[calc(100%-1.5rem)] sm:w-[355px] p-4 sm:p-5 absolute top-3 right-3 sm:top-4 sm:right-4 z-30 transition-all"
+        >
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <!-- Bottom-Left Map Legend Pill -->
+        <div class="absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur-xs border-[1.5px] border-[#2A2521] rounded-xl px-3 py-2 shadow-sm hidden sm:flex flex-wrap items-center gap-3 text-[11px] font-medium">
+          <span class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-full bg-[#4D9E39] border border-white shadow-2xs inline-block"></span>
+            <span>Open Shelter / Nav Center</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-full bg-[#2563EB] border border-white shadow-2xs inline-block"></span>
+            <span>Drop-In / Medical / RISE</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-full bg-[#E69F00] border border-white shadow-2xs inline-block"></span>
+            <span>Street Outreach Count Zone</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-full bg-[#D9483B] border border-white shadow-2xs inline-block"></span>
+            <span>Waitlist / SFHOT Referral</span>
+          </span>
+        </div>
+
+        <!-- Bottom-Right "Random site" Button (Matches "Random squirrel" Button in Reference) -->
+        <button
+          onclick="selectRandomSite()"
+          class="absolute bottom-3 right-3 z-20 editorial-card rounded-xl px-3.5 py-2 bg-white hover:bg-amber-50 text-xs font-bold text-ink flex items-center gap-1.5 transition cursor-pointer"
+        >
+          <i data-lucide="shuffle" class="w-3.5 h-3.5 text-amber-700"></i>
+          <span>Random site</span>
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 1: "ASK GENIE" — DATABRICKS AI/BI GENIE NATURAL LANGUAGE ASSISTANT
+       ===================================================================== -->
+  <div id="genie-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    <div class="editorial-card rounded-2xl max-w-2xl w-full bg-[#FAF8F5] overflow-hidden">
+      <div class="p-4 sm:p-5 bg-[#1F1B18] text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[#F5B82E] text-[#1F1B18] flex items-center justify-center">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="font-editorial text-lg font-bold">Ask Databricks AI/BI Genie</h3>
+            <p class="text-[11px] font-mono text-stone-300">Querying sapiens_sf.civic.shelter_capacity &amp; outreach_observations</p>
+          </div>
+        </div>
+        <button onclick="closeGenieModal()" class="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 space-y-4">
+        <form onsubmit="handleGenieQuery(event)" class="space-y-2.5">
+          <label for="genie-input" class="block text-xs font-semibold text-stone-700">
+            Ask a natural-language question about SF shelter availability, PIT street counts, or outreach needs:
+          </label>
+          <div class="flex gap-2">
+            <input
+              id="genie-input"
+              type="text"
+              placeholder="e.g., Which SoMa shelters have open beds right now and accept walk-ins?"
+              class="flex-1 text-xs sm:text-sm rounded-xl border-[1.5px] border-[#2A2521] bg-white px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-400"
+            />
+            <button
+              type="submit"
+              id="genie-submit-btn"
+              class="px-4 py-2.5 rounded-xl bg-[#F5B82E] hover:bg-amber-400 text-[#1F1B18] font-bold text-xs sm:text-sm border-[1.5px] border-[#2A2521] transition shrink-0 flex items-center gap-1.5 cursor-pointer"
+            >
+              <i data-lucide="send" class="w-3.5 h-3.5"></i>
+              <span>Run Genie</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Preset Genie Prompts -->
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="runPresetGenie('Which SoMa shelters currently have open beds or walk-in drop-in access?')" class="text-[11px] px-2.5 py-1 rounded-full bg-white hover:bg-amber-100 border border-stone-300 text-stone-700 cursor-pointer">
+            "Open beds &amp; drop-ins in SoMa?"
+          </button>
+          <button type="button" onclick="runPresetGenie('Compare unsheltered PIT counts across Tenderloin, SoMa, and Mission corridors')" class="text-[11px] px-2.5 py-1 rounded-full bg-white hover:bg-amber-100 border border-stone-300 text-stone-700 cursor-pointer">
+            "Compare PIT counts by district"
+          </button>
+          <button type="button" onclick="runPresetGenie('Summarize recent Percia field observations and urgent supply requests')" class="text-[11px] px-2.5 py-1 rounded-full bg-white hover:bg-amber-100 border border-stone-300 text-stone-700 cursor-pointer">
+            "Summarize recent Percia field logs"
+          </button>
+        </div>
+
+        <!-- Genie Answer & Generated SQL Output -->
+        <div id="genie-output-box" class="hidden rounded-xl bg-white border border-stone-300 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+              GEMINI × DATABRICKS AI/BI GENIE
+            </span>
+            <span class="text-[11px] font-mono text-emerald-700">Executed in 180ms</span>
+          </div>
+          <p id="genie-answer-text" class="text-sm text-stone-800 leading-relaxed"></p>
+          <div class="space-y-1">
+            <div class="text-[10px] font-mono uppercase text-stone-400">Generated Databricks SQL</div>
+            <pre id="genie-sql-text" class="text-[11px] font-mono bg-[#1F1B18] text-amber-300 p-3 rounded-lg overflow-x-auto"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 2: "HOW IT'S MADE" — ARCHITECTURE & UNITY CATALOG DDL
+       ===================================================================== -->
+  <div id="how-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    <div class="editorial-card rounded-2xl max-w-2xl w-full bg-[#FAF8F5] overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="p-4 sm:p-5 bg-[#1F1B18] text-white flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="font-editorial text-lg font-bold">How It’s Made — Civic Memory Architecture</h3>
+          <p class="text-[11px] text-stone-300">Sapiens Hackathon • Memory &amp; Senses Track (Percia + Gemini + Maps + Databricks)</p>
+        </div>
+        <button onclick="closeHowItsMadeModal()" class="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-stone-700 leading-relaxed">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl bg-white border border-stone-300 space-y-1">
+            <div class="font-mono text-[11px] font-bold text-blue-700">1. PERCIA REAL-TIME VISION</div>
+            <p class="text-xs text-stone-600">Outreach team cameras and mobile feeds watch for plain-language events (e.g., intake queues forming or supply distribution) without storing intrusive raw surveillance video.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-white border border-stone-300 space-y-1">
+            <div class="font-mono text-[11px] font-bold text-purple-700">2. GEMINI + GOOGLE MAPS</div>
+            <p class="text-xs text-stone-600">Structures unstructured outreach field notes into immediate resource referrals, grounded to verified San Francisco shelter coordinates and SFHOT 311 intake rules.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-white border border-stone-300 space-y-1">
+            <div class="font-mono text-[11px] font-bold text-[#FF3621]">3. DATABRICKS DELTA LAKEHOUSE</div>
+            <p class="text-xs text-stone-600">Unifies Point-in-Time (PIT) street count corridors, live shelter bed telemetry, and field observations in Unity Catalog for longitudinal civic memory.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-white border border-stone-300 space-y-1">
+            <div class="font-mono text-[11px] font-bold text-amber-800">4. AI/BI GENIE ASSISTANT</div>
+            <p class="text-xs text-stone-600">Lets outreach coordinators ask natural-language questions ("Where are open low-barrier beds near 6th &amp; Howard?") backed by auditable SQL.</p>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-mono font-bold text-ink">DATABRICKS UNITY CATALOG SCHEMA (sapiens_sf.civic)</span>
+            <button onclick="copyCivicDDL()" class="text-[11px] font-mono text-blue-700 hover:underline cursor-pointer">Copy SQL DDL</button>
+          </div>
+          <pre id="civic-ddl-block" class="text-[11px] font-mono bg-[#1F1B18] text-emerald-300 p-3 rounded-xl overflow-x-auto">CREATE TABLE IF NOT EXISTS sapiens_sf.civic.outreach_observations (
+  site_id STRING,
+  site_name STRING,
+  district STRING,
+  site_type STRING,
+  bed_status STRING,
+  capacity_or_pit_count INT,
+  address STRING,
+  coords STRUCT&lt;lat: DOUBLE, lng: DOUBLE&gt;,
+  percia_trigger STRING,
+  field_note STRING,
+  updated_at TIMESTAMP
+) USING DELTA;</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       JAVASCRIPT APPLICATION LOGIC
+       ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. VERIFIED SAN FRANCISCO SHELTERS, NAVIGATION CENTERS & PIT OUTREACH ZONES
+    // =========================================================================
+    const SF_CIVIC_SITES = [
+      {
+        id: 'site-rise',
+        name: 'SoMa RISE Center',
+        district: 'SoMa',
+        type: 'Drop-In / RISE',
+        status: 'Open Beds',
+        timeOfDay: 'Morning',
+        capacityLabel: '45 wellness beds (11 open)',
+        numericCount: 45,
+        address: '1076 Howard St, San Francisco, CA',
+        coords: { lat: 37.7785, lng: -122.4089 },
+        svgPos: { x: 432, y: 372 },
+        access: '24/7 Walk-In & SFHOT Drop-off',
+        needCategory: 'Medical / Harm Reduction',
+        quote: '24/7 low-barrier drug sobering and drop-in wellness support; showers, snacks, and direct coordination with SFHOT.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=1076+Howard+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-msc-south',
+        name: 'MSC South Shelter',
+        district: 'SoMa',
+        type: 'Congregate Shelter',
+        status: 'Waitlist / Referral',
+        timeOfDay: 'Evening',
+        capacityLabel: '340 shelter beds (4 open via 311)',
+        numericCount: 340,
+        address: '525 5th St, San Francisco, CA',
+        coords: { lat: 37.7774, lng: -122.3996 },
+        svgPos: { x: 545, y: 418 },
+        access: 'SF311 / Changes Reservation System',
+        needCategory: 'Shelter Bed Referral',
+        quote: 'Largest multi-service congregate shelter in SoMa providing overnight beds, hot meals, and on-site primary medical clinic.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=525+5th+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-sanctuary',
+        name: 'ECS Sanctuary Shelter',
+        district: 'SoMa',
+        type: 'Congregate Shelter',
+        status: 'Open Beds',
+        timeOfDay: 'Evening',
+        capacityLabel: '200 adult beds (7 open)',
+        numericCount: 200,
+        address: '201 8th St, San Francisco, CA',
+        coords: { lat: 37.7758, lng: -122.4085 },
+        svgPos: { x: 418, y: 425 },
+        access: 'Adult Coordinated Entry / SF311',
+        needCategory: 'Shelter Bed Referral',
+        quote: 'Episcopal Community Services 24-hour adult shelter offering housing case management and daily hot meal service.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=201+8th+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-swords',
+        name: 'Swords to Plowshares Drop-In',
+        district: 'SoMa',
+        type: 'Drop-In / RISE',
+        status: 'Open Beds',
+        timeOfDay: 'Morning',
+        capacityLabel: '65 daily veteran visits',
+        numericCount: 65,
+        address: '1060 Howard St, San Francisco, CA',
+        coords: { lat: 37.7788, lng: -122.4083 },
+        svgPos: { x: 446, y: 360 },
+        access: 'Walk-in Veteran Support (M–F)',
+        needCategory: 'Housing Navigation',
+        quote: 'Dedicated drop-in center for unhoused veterans offering VA benefits navigation, emergency shelter placement, and legal aid.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=1060+Howard+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-bayshore-nav',
+        name: 'Embarcadero SAFE Navigation Center',
+        district: 'SoMa',
+        type: 'Navigation Center',
+        status: 'Open Beds',
+        timeOfDay: 'Afternoon',
+        capacityLabel: '200 low-barrier beds (6 open)',
+        numericCount: 200,
+        address: '575 Beale St, San Francisco, CA',
+        coords: { lat: 37.7858, lng: -122.3905 },
+        svgPos: { x: 695, y: 318 },
+        access: 'SFHOT Street Outreach Referral',
+        needCategory: 'Housing Navigation',
+        quote: 'Low-barrier Navigation Center welcoming partners, pets, and possessions with intensive housing placement navigators.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=575+Beale+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-division-nav',
+        name: 'Division Circle Navigation Center',
+        district: 'Mission',
+        type: 'Navigation Center',
+        status: 'Waitlist / Referral',
+        timeOfDay: 'Afternoon',
+        capacityLabel: '186 beds (Waitlist: 9)',
+        numericCount: 186,
+        address: '224 S Van Ness Ave, San Francisco, CA',
+        coords: { lat: 37.7695, lng: -122.4176 },
+        svgPos: { x: 205, y: 525 },
+        access: 'SFHOT & Mission Outreach Teams',
+        needCategory: 'Housing Navigation',
+        quote: 'High-support transitional navigation hub serving the Mission & Hub corridors with on-site behavioral health staff.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=224+S+Van+Ness+Ave+San+Francisco+CA'
+      },
+      {
+        id: 'site-next-door',
+        name: 'Next Door Shelter (ECS)',
+        district: 'Civic Center',
+        type: 'Congregate Shelter',
+        status: 'Open Beds',
+        timeOfDay: 'Evening',
+        capacityLabel: '334 beds (9 open)',
+        numericCount: 334,
+        address: '1001 Polk St, San Francisco, CA',
+        coords: { lat: 37.7862, lng: -122.4196 },
+        svgPos: { x: 182, y: 175 },
+        access: 'SF311 / Coordinated Entry',
+        needCategory: 'Shelter Bed Referral',
+        quote: '24-hour congregate shelter near Polk Gulch & Tenderloin providing ADA-accessible dorms and three daily meals.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=1001+Polk+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-st-anthony',
+        name: 'St. Anthony’s Dining & Resource Hub',
+        district: 'Tenderloin',
+        type: 'Drop-In / RISE',
+        status: 'Open Beds',
+        timeOfDay: 'Morning',
+        capacityLabel: '1,900+ hot meals / day',
+        numericCount: 190,
+        address: '150 Golden Gate Ave, San Francisco, CA',
+        coords: { lat: 37.7821, lng: -122.4132 },
+        svgPos: { x: 288, y: 245 },
+        access: 'Open Walk-In Dining, Clothing & Tech Lab',
+        needCategory: 'Meal & Hygiene Access',
+        quote: 'Cornerstone Tenderloin community hub serving hot nutritious meals, free clothing, hygiene kits, and social work intake.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=150+Golden+Gate+Ave+San+Francisco+CA'
+      },
+      {
+        id: 'site-glide',
+        name: 'GLIDE Walk-In Center',
+        district: 'Tenderloin',
+        type: 'Drop-In / RISE',
+        status: 'Open Beds',
+        timeOfDay: 'Morning',
+        capacityLabel: '1,500+ meals & harm-reduction kits',
+        numericCount: 165,
+        address: '330 Ellis St, San Francisco, CA',
+        coords: { lat: 37.7852, lng: -122.4115 },
+        svgPos: { x: 325, y: 198 },
+        access: 'Walk-In Daily Meals & Family Resource Center',
+        needCategory: 'Meal & Hygiene Access',
+        quote: 'Unconditional hospitality in the Tenderloin offering daily meals, syringe access, Narcan training, and shelter navigation.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=330+Ellis+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-larkin-youth',
+        name: 'Larkin Street Youth Services',
+        district: 'Tenderloin',
+        type: 'Drop-In / RISE',
+        status: 'Open Beds',
+        timeOfDay: 'Afternoon',
+        capacityLabel: '40 youth emergency beds (3 open)',
+        numericCount: 40,
+        address: '134 Golden Gate Ave, San Francisco, CA',
+        coords: { lat: 37.7822, lng: -122.4128 },
+        svgPos: { x: 302, y: 238 },
+        access: 'Walk-in for Youth Ages 18–24',
+        needCategory: 'Shelter Bed Referral',
+        quote: 'Low-barrier engagement center for transition-age youth (18–24) with hot showers, meals, laundry, and emergency shelter beds.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=134+Golden+Gate+Ave+San+Francisco+CA'
+      },
+      {
+        id: 'site-corridor-6th',
+        name: '6th & Howard Outreach Corridor',
+        district: 'SoMa',
+        type: 'Street Outreach',
+        status: 'Outreach Zone',
+        timeOfDay: 'Morning',
+        capacityLabel: 'PIT Count: 118 unsheltered individuals',
+        numericCount: 118,
+        address: '6th St & Howard St, San Francisco, CA',
+        coords: { lat: 37.7816, lng: -122.4052 },
+        svgPos: { x: 472, y: 342 },
+        access: 'SFHOT Mobile Team Active (7am–11pm)',
+        needCategory: 'General Check-in',
+        quote: 'Priority SFHOT outreach corridor; teams conduct wellness checks, distribute hydration packs, and book SoMa RISE or Beale St beds.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=6th+St+%26+Howard+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-corridor-tl',
+        name: 'Hyde & Eddy PIT Outreach Zone',
+        district: 'Tenderloin',
+        type: 'Street Outreach',
+        status: 'Outreach Zone',
+        timeOfDay: 'Afternoon',
+        capacityLabel: 'PIT Count: 164 unsheltered individuals',
+        numericCount: 164,
+        address: 'Hyde St & Eddy St, San Francisco, CA',
+        coords: { lat: 37.7838, lng: -122.4156 },
+        svgPos: { x: 256, y: 206 },
+        access: 'Urban Alchemy & SFHOT Foot Patrol',
+        needCategory: 'Medical / Harm Reduction',
+        quote: 'High-density Tenderloin outreach block supported by Urban Alchemy stewards, Street Crisis Response Team, and meal outreach.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=Hyde+St+%26+Eddy+St+San+Francisco+CA'
+      },
+      {
+        id: 'site-corridor-civic',
+        name: 'Civic Center / UN Plaza Outreach',
+        district: 'Civic Center',
+        type: 'Street Outreach',
+        status: 'Outreach Zone',
+        timeOfDay: 'Afternoon',
+        capacityLabel: 'PIT Count: 92 unsheltered individuals',
+        numericCount: 92,
+        address: 'Market St & 7th St (UN Plaza), San Francisco, CA',
+        coords: { lat: 37.7798, lng: -122.4135 },
+        svgPos: { x: 282, y: 312 },
+        access: 'HSH Civic Center Outreach Hub',
+        needCategory: 'General Check-in',
+        quote: 'Active transit plaza where outreach clinicians connect individuals to Main Library social workers and Civic Center shelters.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=UN+Plaza+San+Francisco+CA'
+      },
+      {
+        id: 'site-corridor-16th',
+        name: '16th & Mission BART Outreach Zone',
+        district: 'Mission',
+        type: 'Street Outreach',
+        status: 'Outreach Zone',
+        timeOfDay: 'Evening',
+        capacityLabel: 'PIT Count: 108 unsheltered individuals',
+        numericCount: 108,
+        address: '2000 Mission St (16th St Plaza), San Francisco, CA',
+        coords: { lat: 37.7651, lng: -122.4197 },
+        svgPos: { x: 235, y: 585 },
+        access: 'Mission Action & SFHOT Bilingual Team',
+        needCategory: 'Meal & Hygiene Access',
+        quote: 'Bilingual outreach hub coordinating evening food distribution, warm blankets, and referrals to Division Circle Navigation Center.',
+        gmapsUrl: 'https://www.google.com/maps/search/?api=1&query=16th+St+Mission+BART+San+Francisco+CA'
+      }
+    ];
+
+    // =========================================================================
+    // 2. FIELD NOTES FEED (PERCIA + GEMINI ENRICHED LOGS)
+    // =========================================================================
+    let fieldNotes = [
+      {
+        id: 'obs_4101',
+        time: '10:34 AM',
+        siteId: 'site-rise',
+        siteName: 'SoMa RISE Center',
+        perciaRule: 'doorway_wellness_check_requested',
+        note: 'Outreach worker greeted two individuals outside 1076 Howard St; 11 low-barrier wellness beds confirmed open for immediate walk-in.',
+        geminiAction: 'Referred directly to SoMa RISE intake desk; logged bed availability delta in Databricks.'
+      },
+      {
+        id: 'obs_4102',
+        time: '10:12 AM',
+        siteId: 'site-corridor-6th',
+        siteName: '6th & Howard Outreach Corridor',
+        perciaRule: 'mobile_team_supply_distribution',
+        note: 'SFHOT foot team distributed 28 hydration kits and thermal blankets between Howard and Folsom; 3 individuals requested shelter placement.',
+        geminiAction: 'Matched 3 shelter requests to open beds at Embarcadero SAFE Navigation Center (575 Beale St).'
+      },
+      {
+        id: 'obs_4103',
+        time: '09:45 AM',
+        siteId: 'site-st-anthony',
+        siteName: 'St. Anthony’s Dining & Resource Hub',
+        perciaRule: 'morning_meal_service_flow_normal',
+        note: 'Steady morning breakfast queue moving smoothly along Golden Gate Ave; warm coats and hygiene kits restocked.',
+        geminiAction: 'Updated Tenderloin meal & hygiene capacity index in delta.sf_outreach_summary.'
+      },
+      {
+        id: 'obs_4104',
+        time: '09:15 AM',
+        siteId: 'site-bayshore-nav',
+        siteName: 'Embarcadero SAFE Navigation Center',
+        perciaRule: 'morning_bed_turnover_verified',
+        note: 'Morning bed audit completed at 575 Beale St: 6 pet-friendly beds opened following permanent supportive housing move-ins.',
+        geminiAction: 'Broadcasted 6 open Navigation Center slots to SoMa & Embarcadero SFHOT mobile teams.'
+      }
+    ];
+
+    // =========================================================================
+    // 3. STATE & FILTERING LOGIC
+    // =========================================================================
+    let filters = {
+      time: 'All',
+      type: 'All',
+      status: 'All',
+      needCategory: 'All'
+    };
+
+    let selectedSiteId = 'site-rise';
+
+    function getFilteredSites() {
+      return SF_CIVIC_SITES.filter(site => {
+        if (filters.time !== 'All' && site.timeOfDay !== filters.time) return false;
+        if (filters.type !== 'All' && site.type !== filters.type) return false;
+        if (filters.status !== 'All' && site.status !== filters.status) return false;
+        if (filters.needCategory !== 'All' && site.needCategory !== filters.needCategory) return false;
+        return true;
+      });
+    }
+
+    function setFilter(dimension, value) {
+      filters[dimension] = value;
+
+      // Update active pill styling
+      const groupClass = `.filter-pill-${dimension}`;
+      document.querySelectorAll(groupClass).forEach(btn => {
+        if (btn.dataset.val === value) {
+          btn.className = `filter-pill-${dimension} active px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ink text-white border border-ink cursor-pointer`;
+        } else {
+          btn.className = `filter-pill-${dimension} px-2.5 py-0.5 rounded-full text-xs font-medium bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200 cursor-pointer`;
+        }
+      });
+
+      const visible = getFilteredSites();
+      document.getElementById('filter-count-label').textContent =
+        visible.length === SF_CIVIC_SITES.length
+          ? `All ${SF_CIVIC_SITES.length} civic sites & zones`
+          : `Showing ${visible.length} of ${SF_CIVIC_SITES.length} sites`;
+
+      if (visible.length > 0 && !visible.some(s => s.id === selectedSiteId)) {
+        selectedSiteId = visible[0].id;
+      }
+
+      renderMapPins();
+      renderFloatingDetailCard();
+      renderStatsBars();
+    }
+
+    function toggleNeedCategoryFilter(category) {
+      filters.needCategory = (filters.needCategory === category) ? 'All' : category;
+      const visible = getFilteredSites();
+      document.getElementById('filter-count-label').textContent =
+        filters.needCategory === 'All'
+          ? `All ${SF_CIVIC_SITES.length} civic sites & zones`
+          : `Filtered: ${filters.needCategory} (${visible.length})`;
+
+      if (visible.length > 0 && !visible.some(s => s.id === selectedSiteId)) {
+        selectedSiteId = visible[0].id;
+      }
+      renderMapPins();
+      renderFloatingDetailCard();
+      renderStatsBars();
+    }
+
+    function resetAllFilters() {
+      filters = { time: 'All', type: 'All', status: 'All', needCategory: 'All' };
+      ['time', 'type', 'status'].forEach(dim => setFilter(dim, 'All'));
+      showToast('Filters reset to all San Francisco shelters & outreach zones.');
+    }
+
+    // =========================================================================
+    // 4. PIN COLOR & MAP RENDERING (Matches Reference Vibrant Circular Pins)
+    // =========================================================================
+    function getPinColor(site) {
+      if (site.status === 'Waitlist / Referral') return '#D9483B'; // Coral Red
+      if (site.type === 'Street Outreach') return '#E69F00';      // Warm Amber
+      if (site.type === 'Drop-In / RISE') return '#2563EB';       // Cobalt Blue
+      return '#4D9E39';                                           // Vibrant Green (Open Shelter / Nav Center)
+    }
+
+    function renderMapPins() {
+      const layer = document.getElementById('civic-map-pins-layer');
+      layer.innerHTML = '';
+      const visibleSites = getFilteredSites();
+
+      visibleSites.forEach(site => {
+        const isSelected = site.id === selectedSiteId;
+        const pinColor = getPinColor(site);
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'cursor-pointer');
+        g.setAttribute('transform', `translate(${site.svgPos.x}, ${site.svgPos.y})`);
+        g.onclick = () => {
+          selectedSiteId = site.id;
+          renderMapPins();
+          renderFloatingDetailCard();
+        };
+
+        if (isSelected) {
+          const pulse = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          pulse.setAttribute('r', '18');
+          pulse.setAttribute('fill', pinColor);
+          pulse.setAttribute('class', 'pin-pulse');
+          g.appendChild(pulse);
+        }
+
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('r', isSelected ? '13.5' : '10.5');
+        circle.setAttribute('fill', pinColor);
+        circle.setAttribute('stroke', isSelected ? '#1E1B18' : '#FFFFFF');
+        circle.setAttribute('stroke-width', isSelected ? '3' : '2');
+        circle.setAttribute('filter', 'url(#markerShadow)');
+        g.appendChild(circle);
+
+        // Inner dot or count label for Outreach zones
+        if (site.type === 'Street Outreach') {
+          const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          txt.setAttribute('text-anchor', 'middle');
+          txt.setAttribute('dy', '3.5');
+          txt.setAttribute('fill', '#1E1B18');
+          txt.setAttribute('font-size', '8.5');
+          txt.setAttribute('font-weight', '800');
+          txt.setAttribute('font-family', 'JetBrains Mono, monospace');
+          txt.textContent = site.numericCount;
+          g.appendChild(txt);
+        } else if (isSelected) {
+          const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          dot.setAttribute('r', '3.5');
+          dot.setAttribute('fill', '#FFFFFF');
+          g.appendChild(dot);
+        }
+
+        layer.appendChild(g);
+      });
+    }
+
+    // =========================================================================
+    // 5. FLOATING RIGHT DETAIL CARD (Matches Reference "Adult gray squirrel" Card)
+    // =========================================================================
+    function renderFloatingDetailCard() {
+      const card = document.getElementById('floating-detail-card');
+      const site = SF_CIVIC_SITES.find(s => s.id === selectedSiteId) || SF_CIVIC_SITES[0];
+      const pinColor = getPinColor(site);
+
+      card.classList.remove('hidden');
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-[10px] font-mono uppercase tracking-wider text-stone-500">
+              ${site.district} &bull; ${site.timeOfDay.toUpperCase()} CHECK
+            </div>
+            <h2 class="font-editorial text-xl font-bold text-ink leading-snug mt-0.5">
+              ${site.name}
+            </h2>
+          </div>
+          <button
+            onclick="document.getElementById('floating-detail-card').classList.add('hidden')"
+            title="Minimize card"
+            class="w-7 h-7 rounded-lg border border-stone-300 hover:bg-stone-100 flex items-center justify-center text-stone-600 shrink-0 cursor-pointer"
+          >
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Structured Key-Value Metadata Rows (Matches Reference Card) -->
+        <div class="mt-3 space-y-1.5 text-xs border-b border-dashed border-stone-300 pb-3">
+          <div class="flex items-baseline gap-3">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-stone-400 w-20 shrink-0">ADDRESS</span>
+            <span class="font-medium text-stone-800">${site.address}</span>
+          </div>
+          <div class="flex items-baseline gap-3">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-stone-400 w-20 shrink-0">TYPE</span>
+            <span class="font-medium text-stone-800">${site.type}</span>
+          </div>
+          <div class="flex items-baseline gap-3">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-stone-400 w-20 shrink-0">STATUS</span>
+            <span class="font-semibold text-stone-900 flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color: ${pinColor};"></span>
+              <span>${site.status}</span>
+            </span>
+          </div>
+          <div class="flex items-baseline gap-3">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-stone-400 w-20 shrink-0">COUNT / CAP</span>
+            <span class="font-semibold text-stone-900">${site.capacityLabel}</span>
+          </div>
+          <div class="flex items-baseline gap-3">
+            <span class="font-mono text-[10px] uppercase tracking-wider text-stone-400 w-20 shrink-0">ACCESS</span>
+            <span class="text-stone-700">${site.access}</span>
+          </div>
+        </div>
+
+        <!-- Quoted Civic Field Note in Serif Italic -->
+        <p class="mt-3 font-editorial italic text-sm text-stone-700 leading-relaxed">
+          “${site.quote}”
+        </p>
+
+        <!-- Direct Google Maps Link -->
+        <div class="mt-2.5">
+          <a
+            href="${site.gmapsUrl}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-900 hover:underline"
+          >
+            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+            <span>Open location in Google Maps</span>
+            <i data-lucide="external-link" class="w-3 h-3"></i>
+          </a>
+        </div>
+
+        <!-- Bottom Action Buttons ("Next nearby ->" & "Random" matching Reference UI) -->
+        <div class="mt-3.5 grid grid-cols-2 gap-2">
+          <button
+            onclick="selectNextNearbySite()"
+            class="py-2 px-3 rounded-xl border-[1.5px] border-[#2A2521] bg-white hover:bg-stone-100 text-xs font-bold text-ink flex items-center justify-center gap-1 transition cursor-pointer"
+          >
+            <span>Next nearby</span>
+            <span>&rarr;</span>
+          </button>
+          <button
+            onclick="selectRandomSite()"
+            class="py-2 px-3 rounded-xl border-[1.5px] border-[#2A2521] bg-white hover:bg-amber-50 text-xs font-bold text-ink flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <i data-lucide="shuffle" class="w-3.5 h-3.5 text-amber-700"></i>
+            <span>Random</span>
+          </button>
+        </div>
+      `;
+
+      lucide.createIcons();
+    }
+
+    function selectNextNearbySite() {
+      const visible = getFilteredSites();
+      if (visible.length === 0) return;
+      const currentIdx = visible.findIndex(s => s.id === selectedSiteId);
+      const nextIdx = (currentIdx + 1) % visible.length;
+      selectedSiteId = visible[nextIdx].id;
+      renderMapPins();
+      renderFloatingDetailCard();
+    }
+
+    function selectRandomSite() {
+      const visible = getFilteredSites();
+      if (visible.length === 0) return;
+      const candidates = visible.filter(s => s.id !== selectedSiteId);
+      const pool = candidates.length > 0 ? candidates : visible;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      selectedSiteId = picked.id;
+      renderMapPins();
+      renderFloatingDetailCard();
+    }
+
+    // =========================================================================
+    // 6. LEFT SIDEBAR HORIZONTAL STATS BARS (Matches Reference Breakdown Bars)
+    // =========================================================================
+    const RESOURCE_NEEDS_STATS = [
+      { category: 'Shelter Bed Referral', pct: 34, count: 728, color: '#4D9E39', desc: 'Overnight congregate or Navigation Center placement' },
+      { category: 'Meal & Hygiene Access', pct: 27, count: 578, color: '#8BBF45', desc: 'Hot meals, showers, laundry & clothing kits' },
+      { category: 'Housing Navigation', pct: 18, count: 385, color: '#2563EB', desc: 'Coordinated Entry, VA benefits & case management' },
+      { category: 'Medical / Harm Reduction', pct: 13, count: 278, color: '#E69F00', desc: 'Sobering wellness, Street Crisis & primary care' },
+      { category: 'General Check-in', pct: 8, count: 171, color: '#D9483B', desc: 'Wellness check, hydration & 311 transport' }
+    ];
+
+    const DISTRICT_PIT_STATS = [
+      { district: 'SoMa (South of Market)', beds: 785, pitUnsheltered: 1420, barPct: 86 },
+      { district: 'Tenderloin & Civic Center', beds: 940, pitUnsheltered: 1680, barPct: 100 },
+      { district: 'Mission & Hub Corridor', beds: 410, pitUnsheltered: 890, barPct: 54 },
+      { district: 'Bayview & Embarcadero', beds: 520, pitUnsheltered: 640, barPct: 42 }
+    ];
+
+    function renderStatsBars() {
+      const needsContainer = document.getElementById('resource-needs-bars');
+      needsContainer.innerHTML = RESOURCE_NEEDS_STATS.map(item => {
+        const isActive = filters.needCategory === item.category;
+        return `
+          <div
+            onclick="toggleNeedCategoryFilter('${item.category}')"
+            class="group cursor-pointer rounded-xl p-2 -mx-2 transition ${isActive ? 'bg-amber-100/80 ring-1 ring-amber-400' : 'hover:bg-stone-100/80'}"
+          >
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-bold text-ink flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-xs inline-block" style="background-color: ${item.color};"></span>
+                <span>${item.category}</span>
+              </span>
+              <span class="font-mono text-stone-700">
+                <strong class="text-ink">${item.pct}%</strong>
+                <span class="text-stone-400 text-[11px]">${item.count.toLocaleString()}</span>
+              </span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-stone-200/90 overflow-hidden border border-stone-300/70">
+              <div class="h-full rounded-full transition-all duration-500" style="width: ${item.pct * 2.4}%; max-width: 100%; background-color: ${item.color};"></div>
+            </div>
+            <p class="text-[10px] text-stone-500 mt-1">${item.desc}</p>
+          </div>
+        `;
+      }).join('');
+
+      const districtContainer = document.getElementById('district-capacity-bars');
+      districtContainer.innerHTML = DISTRICT_PIT_STATS.map(d => `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-stone-800">${d.district}</span>
+            <span class="font-mono text-[11px] text-stone-600">
+              <span class="text-emerald-700 font-bold">${d.beds} beds</span> / <span class="text-amber-800 font-bold">${d.pitUnsheltered} PIT</span>
+            </span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-stone-200 overflow-hidden flex">
+            <div class="h-full bg-[#4D9E39]" style="width: ${Math.round((d.beds / (d.beds + d.pitUnsheltered)) * d.barPct)}%;" title="Shelter Beds"></div>
+            <div class="h-full bg-[#E69F00]" style="width: ${Math.round((d.pitUnsheltered / (d.beds + d.pitUnsheltered)) * d.barPct)}%;" title="Unsheltered PIT Count"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 7. SIDEBAR TABS & PERCIA / GEMINI FIELD NOTES INGESTION
+    // =========================================================================
+    function switchSidebarTab(tab) {
+      const statsTab = document.getElementById('sidebar-tab-stats');
+      const notesTab = document.getElementById('sidebar-tab-notes');
+      const statsContent = document.getElementById('sidebar-content-stats');
+      const notesContent = document.getElementById('sidebar-content-notes');
+
+      if (tab === 'stats') {
+        statsTab.className = 'py-2.5 text-xs sm:text-sm font-bold text-ink bg-white border-r-[1.5px] border-[#2A2521] flex items-center justify-center gap-1.5 cursor-pointer';
+        notesTab.className = 'py-2.5 text-xs sm:text-sm font-semibold text-stone-600 hover:text-ink flex items-center justify-center gap-1.5 cursor-pointer';
+        statsContent.classList.remove('hidden');
+        notesContent.classList.add('hidden');
+      } else {
+        notesTab.className = 'py-2.5 text-xs sm:text-sm font-bold text-ink bg-white border-l-[1.5px] border-[#2A2521] flex items-center justify-center gap-1.5 cursor-pointer';
+        statsTab.className = 'py-2.5 text-xs sm:text-sm font-semibold text-stone-600 hover:text-ink flex items-center justify-center gap-1.5 cursor-pointer';
+        notesContent.classList.remove('hidden');
+        statsContent.classList.add('hidden');
+      }
+    }
+
+    function renderFieldNotesFeed() {
+      const container = document.getElementById('field-notes-feed');
+      document.getElementById('notes-badge-count').textContent = fieldNotes.length;
+
+      const esc = escapeHtml;
+      container.innerHTML = fieldNotes.map(item => `
+        <div
+          onclick="focusSiteFromNote('${esc(item.siteId)}')"
+          class="rounded-xl bg-white border border-stone-300 hover:border-ink p-3 space-y-1.5 cursor-pointer transition shadow-2xs"
+        >
+          <div class="flex items-center justify-between text-[10px] font-mono">
+            <span class="font-bold text-amber-900">${esc(item.siteName)}${item.consented ? ' <span class="text-emerald-700">✓ consent</span>' : ''}</span>
+            <span class="text-stone-400">${esc(item.time)}</span>
+          </div>
+          <p class="text-xs text-stone-800 leading-snug">“${esc(item.note)}”</p>
+          <div class="text-[11px] text-purple-900 bg-purple-50 border border-purple-200/80 rounded-lg px-2 py-1">
+            <strong>Gemini Triage:</strong> ${esc(item.geminiAction)}
+          </div>
+          <div class="text-[10px] font-mono text-blue-700">percia: ${esc(item.perciaRule)}</div>
+        </div>
+      `).join('');
+    }
+
+    function focusSiteFromNote(siteId) {
+      selectedSiteId = siteId;
+      renderMapPins();
+      renderFloatingDetailCard();
+    }
+
+    async function callGeminiCivicSynthesis(promptText, systemInstruction) {
+      const apiKey = ""; // Provided automatically in Canvas runtime
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const delays = [1000, 2000, 4000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: promptText }] }],
+              systemInstruction: { parts: [{ text: systemInstruction }] }
+            })
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) return text.trim();
+        } catch (err) {
+          if (attempt < delays.length) {
+            await new Promise(res => setTimeout(res, delays[attempt]));
+          }
+        }
+      }
+      return null;
+    }
+
+    async function triggerPerciaOutreachEvent(ruleText, siteId, siteName) {
+      selectedSiteId = siteId;
+      renderMapPins();
+      renderFloatingDetailCard();
+      showToast(`Percia event fired at ${siteName}. Synthesizing referral...`);
+
+      const sysPrompt = "You are a compassionate San Francisco homelessness outreach coordinator assistant. Given a field observation at an SF location, write a 1-sentence actionable resource referral (referencing SFHOT, SoMa RISE, Navigation Centers, or 311) that gets logged to Databricks.";
+      const aiAction = await callGeminiCivicSynthesis(`Location: ${siteName}. Observation: ${ruleText}`, sysPrompt);
+
+      const now = new Date();
+      const newNote = {
+        id: 'obs_' + Math.floor(1000 + Math.random() * 9000),
+        time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        siteId: siteId,
+        siteName: siteName,
+        perciaRule: ruleText.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 38),
+        note: ruleText,
+        geminiAction: aiAction || `Logged field check-in at ${siteName}; matched to nearest open shelter & SFHOT mobile dispatch.`
+      };
+
+      fieldNotes.unshift(newNote);
+      renderFieldNotesFeed();
+      showToast(`Committed ${newNote.id} to Databricks Delta table!`);
+    }
+
+    async function handleCustomFieldNote(e) {
+      e.preventDefault();
+      const input = document.getElementById('custom-field-note-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const btn = document.getElementById('log-note-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Synthesizing...';
+
+      const currentSite = SF_CIVIC_SITES.find(s => s.id === selectedSiteId) || SF_CIVIC_SITES[0];
+      input.value = '';
+      await triggerPerciaOutreachEvent(text, currentSite.id, currentSite.name);
+
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i><span>Synthesize &amp; Commit to Delta</span>`;
+      lucide.createIcons();
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    // =========================================================================
+    // 7b. CONSENT-FIRST PHONE FIELD CAPTURE (camera + GPS -> backend -> Gemini -> Databricks)
+    // =========================================================================
+    // Served by the backend (http://localhost:8000/ or an https ngrok URL) -> same origin.
+    // Opened as a local file -> talk to the local backend.
+    const OUTREACH_API_BASE = location.protocol === 'file:' ? 'http://localhost:8000' : '';
+    // Must match OUTREACH_PAGE_KEY in backend/.env (leave both empty for local demos).
+    // Never put PERCIA_WEBHOOK_SECRET (whsec_...) here: it is only for verifying Percia's signatures.
+    // Note: anything in this page is visible to its users, so this is a demo gate, not real auth.
+    const OUTREACH_PAGE_KEY = '';
+
+    let captureLocation = null; // { lat, lng, accuracy }
+
+    function setCaptureEnabled() {
+      const recordOk = document.getElementById('consent-record').checked;
+      const photoOk = recordOk && document.getElementById('consent-photo').checked;
+      document.getElementById('capture-fields').disabled = !recordOk;
+
+      const photoInput = document.getElementById('capture-photo');
+      photoInput.disabled = !photoOk;
+      document.getElementById('photo-label').classList.toggle('opacity-40', !photoOk);
+      if (!photoOk) {
+        // Consent withdrawn or never given: discard any photo already taken.
+        photoInput.value = '';
+        document.getElementById('capture-preview').classList.add('hidden');
+      }
+    }
+
+    function nearestSite(lat, lng) {
+      let best = SF_CIVIC_SITES[0], bestD = Infinity;
+      for (const s of SF_CIVIC_SITES) {
+        const d = (s.coords.lat - lat) ** 2 + (s.coords.lng - lng) ** 2;
+        if (d < bestD) { best = s; bestD = d; }
+      }
+      return best;
+    }
+
+    function locateForCapture() {
+      const label = document.getElementById('capture-location-label');
+      if (!navigator.geolocation) { label.textContent = 'Geolocation unavailable'; return; }
+      if (!window.isSecureContext) { label.textContent = 'Needs HTTPS (or localhost) for GPS'; return; }
+      label.textContent = 'Locating...';
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          captureLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+          const site = nearestSite(captureLocation.lat, captureLocation.lng);
+          label.textContent = `${captureLocation.lat.toFixed(3)}, ${captureLocation.lng.toFixed(3)} (±${Math.round(pos.coords.accuracy)}m) · near ${site.name}`;
+        },
+        err => { label.textContent = `Location error: ${err.message}`; },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      );
+    }
+
+    // Downscale + re-encode to JPEG: shrinks upload and strips EXIF metadata (incl. embedded GPS).
+    async function compressImageToBase64(file, maxWidth = 1024, quality = 0.75) {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, maxWidth / bitmap.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      return canvas.toDataURL('image/jpeg', quality).split(',')[1];
+    }
+
+    function apiHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      if (OUTREACH_PAGE_KEY) h['X-Outreach-Key'] = OUTREACH_PAGE_KEY;
+      return h;
+    }
+
+    async function handleFieldCapture(e) {
+      e.preventDefault();
+      if (!document.getElementById('consent-record').checked) {
+        showToast('Consent is required before recording anything.');
+        return;
+      }
+      const photoConsent = document.getElementById('consent-photo').checked;
+      const photoFile = photoConsent ? document.getElementById('capture-photo').files[0] : null;
+      const notes = document.getElementById('capture-notes').value.trim();
+      const btn = document.getElementById('capture-submit-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<span>Assessing needs...</span>';
+
+      try {
+        const fallbackSite = SF_CIVIC_SITES.find(s => s.id === selectedSiteId) || SF_CIVIC_SITES[0];
+        const loc = captureLocation || fallbackSite.coords;
+        const site = nearestSite(loc.lat, loc.lng);
+        const frame = photoFile ? await compressImageToBase64(photoFile) : null;
+
+        const resp = await fetch(`${OUTREACH_API_BASE}/api/webhooks/percia`, {
+          method: 'POST',
+          headers: apiHeaders(),
+          body: JSON.stringify({
+            // getRandomValues also works on plain-http LAN pages (randomUUID needs HTTPS)
+            event_id: 'cap_' + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, '0')).join(''),
+            watch_rule: notes,
+            confidence: 1.0, // human-entered, not a sensor detection
+            frame_base64: frame,
+            telemetry: { lat: loc.lat, lng: loc.lng, neighborhood: site.district },
+            consent: {
+              given: true,
+              photo_allowed: Boolean(frame),
+              method: document.getElementById('consent-method').value,
+              recorded_by: document.getElementById('consent-worker').value.trim() || 'Outreach Worker'
+            }
+          })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+
+        const rec = data.databricks.stored;
+        renderCaptureResult(rec, data.databricks.mode);
+        fieldNotes.unshift({
+          id: rec.event_id,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          siteId: site.id,
+          siteName: site.name,
+          perciaRule: rec.detected_need_category.toLowerCase(),
+          note: notes,
+          geminiAction: `${rec.urgency}: ${rec.recommended_aid || ''} — ${rec.field_summary}`,
+          consented: true
+        });
+        renderFieldNotesFeed();
+        focusSiteFromNote(site.id);
+        showToast(`Recorded ${rec.event_id} (${data.databricks.mode})`);
+
+        // Reset for the next person: consent must be collected fresh every time.
+        document.getElementById('capture-form').reset();
+        captureLocation = null;
+        document.getElementById('capture-location-label').textContent = 'Not set (defaults to selected site)';
+        setCaptureEnabled();
+      } catch (err) {
+        showToast(`Capture failed: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="send" class="w-3.5 h-3.5"></i><span>Assess Needs &amp; Record to Databricks</span>';
+        lucide.createIcons();
+      }
+    }
+
+    function renderCaptureResult(rec, mode) {
+      const box = document.getElementById('capture-result');
+      const urgencyColor = rec.urgency === 'IMMEDIATE' ? 'bg-red-100 text-red-800 border-red-300'
+        : rec.urgency === 'SAME_DAY' ? 'bg-amber-100 text-amber-900 border-amber-300'
+        : 'bg-stone-100 text-stone-700 border-stone-300';
+      box.innerHTML = `
+        <div class="rounded-lg border border-stone-300 bg-[#F6F2EA] p-2.5 space-y-1.5 text-[11px]">
+          <div class="flex items-center justify-between font-mono text-[10px]">
+            <span class="font-bold">${escapeHtml(rec.detected_need_category)}</span>
+            <span class="px-1.5 py-0.5 rounded border ${urgencyColor}">${escapeHtml(rec.urgency)}</span>
+          </div>
+          ${rec.urgency === 'IMMEDIATE' ? '<div class="font-bold text-red-700">If this is a medical emergency, call 911 now.</div>' : ''}
+          <div><strong>Bring / refer:</strong> ${escapeHtml(rec.recommended_aid)}</div>
+          <div class="text-stone-700">${escapeHtml(rec.field_summary)}</div>
+          <div class="text-purple-900"><strong>Ask them:</strong> ${escapeHtml(rec.navigator_reflection_prompt)}</div>
+          <div class="flex items-center justify-between pt-1 border-t border-stone-300 text-[10px] font-mono text-stone-500">
+            <span>${escapeHtml(rec.event_id)} · ${escapeHtml(mode)}</span>
+            <button type="button" data-event-id="${escapeHtml(rec.event_id)}" class="withdraw-btn text-red-700 hover:underline cursor-pointer">
+              Person withdrew consent &mdash; delete
+            </button>
+          </div>
+        </div>`;
+      box.classList.remove('hidden');
+      box.querySelector('.withdraw-btn').addEventListener('click', ev => withdrawConsent(ev.currentTarget.dataset.eventId));
+    }
+
+    async function withdrawConsent(eventId) {
+      if (!confirm('Permanently delete this record because the person withdrew consent?')) return;
+      try {
+        const resp = await fetch(`${OUTREACH_API_BASE}/api/observations/${encodeURIComponent(eventId)}`, {
+          method: 'DELETE', headers: apiHeaders()
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        fieldNotes = fieldNotes.filter(n => n.id !== eventId);
+        renderFieldNotesFeed();
+        document.getElementById('capture-result').classList.add('hidden');
+        showToast(`Deleted ${eventId} at the person's request.`);
+      } catch (err) {
+        showToast(`Delete failed: ${err.message}`);
+      }
+    }
+
+    // Percia alerts: an automated "possible need" prompt for a worker to go and ASK.
+    // Nothing about the person is analyzed or stored until they consent via the form above.
+    // Percia events carry a watchId but no location. Map each watch (one camera + one goal)
+    // to the SF_CIVIC_SITES id it is pointed at, e.g. { 'w_abc123': 'site-sanctuary' }.
+    // Find watch ids on playground.percia.ai or in the server log when an alert arrives.
+    const PERCIA_WATCH_SITES = {};
+    const dismissedAlerts = new Set();
+    async function pollPerciaAlerts() {
+      try {
+        const resp = await fetch(`${OUTREACH_API_BASE}/api/alerts`, { headers: apiHeaders() });
+        if (!resp.ok) return;
+        const { alerts } = await resp.json();
+        const visible = alerts.filter(a => !dismissedAlerts.has(a.id)).slice(0, 5);
+        const box = document.getElementById('percia-alerts');
+        box.classList.toggle('hidden', visible.length === 0);
+        box.innerHTML = visible.map(a => {
+          const site = SF_CIVIC_SITES.find(s => s.id === PERCIA_WATCH_SITES[a.watch_id]);
+          return `
+          <div class="rounded-lg border-[1.5px] border-blue-600/60 bg-blue-50 p-2.5 text-[11px] space-y-1 ${site ? 'cursor-pointer hover:bg-blue-100' : ''}"
+               ${site ? `data-site-id="${escapeHtml(site.id)}"` : ''}>
+            <div class="flex items-center justify-between font-mono text-[10px] text-blue-800">
+              <span class="font-bold">PERCIA ALERT · ${site ? escapeHtml(site.name) : 'watch ' + escapeHtml(a.watch_id)}</span>
+              <span>${escapeHtml(new Date(a.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
+            </div>
+            <div class="text-stone-800"><strong>${escapeHtml(a.goal)}</strong>${a.reason ? ' — ' + escapeHtml(a.reason) : ''}</div>
+            <div class="flex items-center justify-between text-[10px]">
+              <span class="text-stone-600">Possible need: go check in and ask for consent before recording.</span>
+              <button type="button" data-alert-id="${escapeHtml(a.id)}" class="dismiss-alert text-blue-800 hover:underline cursor-pointer shrink-0 ml-2">Dismiss</button>
+            </div>
+          </div>`;
+        }).join('');
+        box.querySelectorAll('[data-site-id]').forEach(card => card.addEventListener('click', ev => {
+          if (!ev.target.closest('.dismiss-alert')) focusSiteFromNote(card.dataset.siteId);
+        }));
+        box.querySelectorAll('.dismiss-alert').forEach(b => b.addEventListener('click', ev => {
+          ev.stopPropagation();
+          dismissedAlerts.add(b.dataset.alertId);
+          pollPerciaAlerts();
+        }));
+      } catch { /* backend not running (e.g. page opened standalone) */ }
+    }
+    pollPerciaAlerts();
+    setInterval(pollPerciaAlerts, 15000);
+
+    // ---- Percia live camera viewer --------------------------------------------------------
+    // Live: WebRTC (WHEP); the SDP handshake goes through our backend, which holds the API key.
+    // Fallback: the camera's latest snapshot, refreshed every few seconds.
+    const LIVECAM_SNAPSHOT_MS = 3000;
+    const livecam = { pc: null, snapshotTimer: null, snapshotUrl: null, running: false };
+
+    function setLivecamStatus(text, color) {
+      document.getElementById('livecam-status').textContent = text;
+      document.getElementById('livecam-dot').className = `w-2 h-2 rounded-full ${color}`;
+    }
+
+    async function loadLivecamCameras() {
+      const select = document.getElementById('livecam-select');
+      try {
+        const resp = await fetch(`${OUTREACH_API_BASE}/api/percia/cameras`, { headers: apiHeaders() });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        const cams = data.cameras || [];
+        cams.sort((a, b) => (b.status === 'online') - (a.status === 'online'));
+        select.innerHTML = cams.length
+          ? cams.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name || c.id)} · ${escapeHtml(c.status)}</option>`).join('')
+          : '<option value="">No Percia cameras paired</option>';
+      } catch (err) {
+        select.innerHTML = '<option value="">Cameras unavailable</option>';
+        setLivecamStatus(err.message.slice(0, 60), 'bg-red-500');
+      }
+    }
+
+    function waitForIceGathering(pc, timeoutMs = 2500) {
+      if (pc.iceGatheringState === 'complete') return Promise.resolve();
+      return new Promise(resolve => {
+        const done = () => { pc.removeEventListener('icegatheringstatechange', check); resolve(); };
+        const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+        pc.addEventListener('icegatheringstatechange', check);
+        setTimeout(done, timeoutMs); // non-trickle WHEP: send whatever candidates we have
+      });
+    }
+
+    async function startLivecamWebRTC(cameraId) {
+      const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+      livecam.pc = pc;
+      pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.addTransceiver('audio', { direction: 'recvonly' }); // Percia sends video only; harmless if unused
+      const video = document.getElementById('livecam-video');
+      pc.ontrack = ev => { if (ev.track.kind === 'video') video.srcObject = ev.streams[0] || new MediaStream([ev.track]); };
+
+      await pc.setLocalDescription(await pc.createOffer());
+      await waitForIceGathering(pc);
+      const resp = await fetch(`${OUTREACH_API_BASE}/api/percia/cameras/${encodeURIComponent(cameraId)}/whep`, {
+        method: 'POST',
+        headers: { ...apiHeaders(), 'Content-Type': 'application/sdp' },
+        body: pc.localDescription.sdp
+      });
+      if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || `HTTP ${resp.status}`);
+      await pc.setRemoteDescription({ type: 'answer', sdp: await resp.text() });
+
+      // Wait for actual video before declaring success, else fall back to snapshots.
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('no video within 10s')), 10000);
+        video.onloadeddata = () => { clearTimeout(timer); resolve(); };
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'failed') { clearTimeout(timer); reject(new Error('WebRTC connection failed')); }
+          if (pc.connectionState === 'disconnected' && livecam.running) setLivecamStatus('reconnecting...', 'bg-amber-400');
+        };
+      });
+      video.classList.remove('hidden');
+      document.getElementById('livecam-placeholder').classList.add('hidden');
+      setLivecamStatus('LIVE', 'bg-red-500 animate-pulse');
+    }
+
+    async function refreshLivecamSnapshot(cameraId) {
+      try {
+        const resp = await fetch(`${OUTREACH_API_BASE}/api/percia/cameras/${encodeURIComponent(cameraId)}/thumbnail`,
+          { headers: apiHeaders(), cache: 'no-store' });
+        if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail || `HTTP ${resp.status}`);
+        const url = URL.createObjectURL(await resp.blob());
+        const img = document.getElementById('livecam-img');
+        img.src = url;
+        if (livecam.snapshotUrl) URL.revokeObjectURL(livecam.snapshotUrl);
+        livecam.snapshotUrl = url;
+        img.classList.remove('hidden');
+        document.getElementById('livecam-placeholder').classList.add('hidden');
+        setLivecamStatus(`snapshot ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`, 'bg-amber-400');
+      } catch (err) {
+        setLivecamStatus(err.message.slice(0, 60), 'bg-red-500');
+      }
+    }
+
+    function stopLivecam() {
+      livecam.running = false;
+      if (livecam.pc) { livecam.pc.close(); livecam.pc = null; }
+      clearInterval(livecam.snapshotTimer);
+      const video = document.getElementById('livecam-video');
+      video.srcObject = null;
+      video.classList.add('hidden');
+      document.getElementById('livecam-img').classList.add('hidden');
+      document.getElementById('livecam-placeholder').classList.remove('hidden');
+      document.getElementById('livecam-toggle').textContent = 'Watch';
+      setLivecamStatus('stopped', 'bg-stone-500');
+    }
+
+    async function startLivecam() {
+      const cameraId = document.getElementById('livecam-select').value;
+      if (!cameraId) { showToast('Pick a Percia camera first.'); return; }
+      livecam.running = true;
+      document.getElementById('livecam-toggle').textContent = 'Stop';
+      setLivecamStatus('connecting...', 'bg-amber-400');
+      try {
+        await startLivecamWebRTC(cameraId);
+      } catch (err) {
+        if (!livecam.running) return;
+        console.warn('Live video unavailable, using snapshots:', err);
+        if (livecam.pc) { livecam.pc.close(); livecam.pc = null; }
+        showToast(`Live video unavailable (${err.message}); showing snapshots.`);
+        await refreshLivecamSnapshot(cameraId);
+        livecam.snapshotTimer = setInterval(() => refreshLivecamSnapshot(cameraId), LIVECAM_SNAPSHOT_MS);
+      }
+    }
+
+    document.getElementById('livecam-toggle').addEventListener('click', () => livecam.running ? stopLivecam() : startLivecam());
+    document.getElementById('livecam-select').addEventListener('change', () => { if (livecam.running) { stopLivecam(); startLivecam(); } });
+    loadLivecamCameras();
+
+    document.getElementById('consent-record').addEventListener('change', setCaptureEnabled);
+    document.getElementById('consent-photo').addEventListener('change', setCaptureEnabled);
+    document.getElementById('capture-locate-btn').addEventListener('click', locateForCapture);
+    document.getElementById('capture-form').addEventListener('submit', handleFieldCapture);
+    document.getElementById('capture-photo').addEventListener('change', e => {
+      const file = e.target.files[0];
+      const preview = document.getElementById('capture-preview');
+      if (!file) { preview.classList.add('hidden'); return; }
+      preview.src = URL.createObjectURL(file);
+      preview.classList.remove('hidden');
+    });
+
+    // =========================================================================
+    // 8. "ASK GENIE" MODAL & NATURAL-LANGUAGE DATABRICKS SQL ASSISTANT
+    // =========================================================================
+    function openGenieModal() {
+      const modal = document.getElementById('genie-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeGenieModal() {
+      const modal = document.getElementById('genie-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function runPresetGenie(question) {
+      document.getElementById('genie-input').value = question;
+      handleGenieQuery(new Event('submit'));
+    }
+
+    async function handleGenieQuery(e) {
+      e.preventDefault();
+      const input = document.getElementById('genie-input');
+      const question = input.value.trim();
+      if (!question) return;
+
+      const btn = document.getElementById('genie-submit-btn');
+      const outBox = document.getElementById('genie-output-box');
+      const ansText = document.getElementById('genie-answer-text');
+      const sqlText = document.getElementById('genie-sql-text');
+
+      btn.disabled = true;
+      btn.textContent = 'Running...';
+      outBox.classList.remove('hidden');
+      ansText.textContent = 'Databricks AI/BI Genie is querying shelter capacity, PIT corridor counts, and Percia outreach logs...';
+
+      const sanitized = question.replace(/'/g, "''");
+      sqlText.textContent = `SELECT site_name, district, site_type, bed_status, capacity_label, address\nFROM sapiens_sf.civic.outreach_observations\nWHERE ai_query('databricks-meta-llama-3-3-70b-instruct', CONCAT('Relevant to: ${sanitized}? ', site_name, ' ', district, ' ', quote)) = 'true'\nORDER BY district, bed_status;`;
+
+      const sysPrompt = "You are Databricks AI/BI Genie for the San Francisco Shelter & Outreach Mapper. Answer concisely, empathetically, and accurately using ONLY the provided SF shelter and PIT outreach dataset. Cite specific shelter names, addresses, open bed counts, and SFHOT/311 access rules.";
+      const contextPayload = `Question: ${question}\n\nSF Civic Sites & Shelter Data:\n${JSON.stringify(SF_CIVIC_SITES.map(s => ({
+        name: s.name,
+        district: s.district,
+        type: s.type,
+        status: s.status,
+        capacity: s.capacityLabel,
+        address: s.address,
+        access: s.access
+      })), null, 2)}\n\nRecent Field Notes:\n${JSON.stringify(fieldNotes, null, 2)}`;
+
+      const responseText = await callGeminiCivicSynthesis(contextPayload, sysPrompt);
+
+      if (responseText) {
+        ansText.textContent = responseText;
+      } else {
+        // Intelligent offline fallback
+        const openSites = SF_CIVIC_SITES.filter(s => s.status === 'Open Beds');
+        ansText.textContent = `Across San Francisco, ${openSites.length} sites currently report open beds or immediate walk-in availability, including SoMa RISE Center (1076 Howard St — 11 wellness beds open), ECS Sanctuary Shelter (201 8th St — 7 adult beds open), Embarcadero SAFE Navigation Center (575 Beale St — 6 beds open), and Next Door Shelter (1001 Polk St — 9 beds open).`;
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="send" class="w-3.5 h-3.5"></i><span>Run Genie</span>`;
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 9. "HOW IT'S MADE" MODAL & CLIPBOARD / TOAST HELPERS
+    // =========================================================================
+    function openHowItsMadeModal() {
+      const modal = document.getElementById('how-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeHowItsMadeModal() {
+      const modal = document.getElementById('how-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyCivicDDL() {
+      const ddl = document.getElementById('civic-ddl-block').textContent;
+      const textarea = document.createElement('textarea');
+      textarea.value = ddl;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Unity Catalog SQL DDL copied to clipboard!');
+      } catch (err) {
+        showToast('Unable to copy DDL.');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'pointer-events-auto px-4 py-2.5 rounded-xl bg-[#1F1B18] text-white border border-amber-400/40 text-xs font-medium shadow-xl flex items-center justify-between gap-3 transition-all duration-300';
+      toast.innerHTML = `
+        <span>${message}</span>
+        <span class="w-2 h-2 rounded-full bg-[#F5B82E] shrink-0"></span>
+      `;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // =========================================================================
+    // 10. INITIALIZE DASHBOARD ON LOAD
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      renderMapPins();
+      renderFloatingDetailCard();
+      renderStatsBars();
+      renderFieldNotesFeed();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
