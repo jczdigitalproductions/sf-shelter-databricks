@@ -6,14 +6,15 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple
-from fastapi import FastAPI, Header, HTTPException, Request
+import httpx
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from config import settings
-from services.databricks_service import db_service
+from services.databricks_service import AlreadyReviewedError, DatabricksError, db_service
 from services.gemini_service import gemini_service
 from services.percia_service import PerciaError, percia_service
 
@@ -34,7 +35,7 @@ app.add_middleware(
 )
 
 
-FRONTEND_HTML = Path(__file__).resolve().parent.parent / "sf_shelter_outreach_mapper.html"
+FRONTEND_HTML = Path(__file__).resolve().parent.parent / "frontend" / "sf_shelter_outreach_mapper.html"
 MAX_FRAME_B64_CHARS = 8_000_000  # ~6 MB image; the page compresses to well under this
 LOCATION_DECIMALS = 3  # ~110 m: enough to route outreach, coarse enough not to pinpoint a person
 
@@ -68,16 +69,16 @@ class PerciaWebhookPayload(BaseModel):
 
 
 class GenieQueryRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=1000)
 
 
 class GenerateSolutionRequest(BaseModel):
-    neighborhood: str = "Mission / SoMa"
-    focus_area: str = "Family"
+    neighborhood: str = Field(default="Mission / SoMa", max_length=80)
+    focus_area: str = Field(default="Family", max_length=40)
 
 
 class ApproveRequest(BaseModel):
-    reviewer: str = "Outreach Lead"
+    reviewer: str = Field(default="Outreach Lead", max_length=80)
 
 
 @app.get("/api/health")
@@ -85,19 +86,22 @@ async def health():
     return {
         "status": "ok",
         "databricks_mode": "LIVE_API" if settings.is_databricks_live else "SIMULATION",
+        "genie_mode": "LIVE_API" if settings.is_databricks_live and settings.databricks_genie_space_id else "SIMULATION",
         "gemini_mode": "LIVE_API" if settings.is_gemini_live else "SIMULATION",
+        "runtime": "DATABRICKS_APPS" if settings.running_on_databricks_apps else "LOCAL",
     }
 
 
 @app.exception_handler(RequestValidationError)
 async def log_validation_error(request: Request, exc: RequestValidationError):
-    """Logs the raw body of rejected requests so third-party payloads (e.g. Percia tests) can be mapped."""
-    body = (await request.body())[:4000].decode("utf-8", errors="replace")
-    logger.warning(
-        "422 on %s\n  received body: %s\n  problems: %s",
-        request.url.path, body, [(".".join(map(str, e["loc"])), e["msg"]) for e in exc.errors()],
-    )
-    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+    """
+    Logs only which fields were rejected and why (field path + error type), never the request body
+    or the submitted values: bodies can hold a person's notes, location or photo.
+    """
+    problems = [(".".join(map(str, e.get("loc", ()))), e.get("type", "invalid")) for e in exc.errors()]
+    logger.warning("422 on %s: %s", request.url.path, problems)
+    detail = [{"loc": e.get("loc"), "type": e.get("type"), "msg": e.get("msg")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 @app.get("/")
@@ -342,21 +346,34 @@ async def _process_consented_capture(payload: PerciaWebhookPayload):
         "consent_method": payload.consent.method,
         "consent_recorded_by": payload.consent.recorded_by,
     }
-    stored = await db_service.insert_field_observation(record)
+    stored = await _databricks_call(db_service.insert_field_observation(record))
     return {"ok": True, "databricks": stored}
+
+
+async def _databricks_call(coro):
+    """Turns a failed Databricks statement or API call into a clear 502 instead of a false success."""
+    try:
+        return await coro
+    except DatabricksError as exc:
+        logger.warning("Databricks call failed: %s", exc)
+        raise HTTPException(status_code=502, detail=f"Databricks error: {exc}")
+    except httpx.HTTPError as exc:
+        logger.warning("Databricks unreachable: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Databricks is unreachable right now")
 
 
 @app.delete("/api/observations/{event_id}")
 async def withdraw_consent(event_id: str, request: Request):
     """Consent can be withdrawn at any time: permanently removes the person's observation."""
     await _authorize(request)
-    deleted =await db_service.delete_field_observation(event_id)
+    deleted = await _databricks_call(db_service.delete_field_observation(event_id))
     return {"ok": True, "deleted": deleted, "event_id": event_id}
 
 
 @app.get("/api/progress/kpis")
-async def list_progress_kpis():
-    items = await db_service.get_progress_kpis()
+async def list_progress_kpis(request: Request):
+    await _authorize(request)
+    items = await _databricks_call(db_service.get_progress_kpis())
     return {
         "mode": "LIVE_API" if settings.is_databricks_live else "SIMULATION",
         "count": len(items),
@@ -365,21 +382,44 @@ async def list_progress_kpis():
 
 
 @app.post("/api/solutions/generate")
-async def generate_solution(req: GenerateSolutionRequest):
-    return await db_service.generate_new_solution_via_ai_query(
+async def generate_solution(req: GenerateSolutionRequest, request: Request):
+    await _authorize(request)
+    return await _databricks_call(db_service.generate_new_solution_via_ai_query(
         neighborhood=req.neighborhood,
         focus_area=req.focus_area,
-    )
+    ))
 
 
 @app.post("/api/interventions/{kpi_id}/approve")
-async def approve_intervention(kpi_id: str, req: ApproveRequest):
-    updated = await db_service.approve_intervention(kpi_id=kpi_id, reviewer=req.reviewer)
+async def approve_intervention(kpi_id: str, req: ApproveRequest, request: Request):
+    """Navigator sign-off. Only PENDING_REVIEW proposals can be approved (409 otherwise)."""
+    await _authorize(request)
+    try:
+        updated = await _databricks_call(db_service.approve_intervention(kpi_id=kpi_id, reviewer=_reviewer(request, req)))
+    except AlreadyReviewedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     if not updated:
         raise HTTPException(status_code=404, detail=f"KPI {kpi_id} not found")
     return {"ok": True, "kpi": updated}
 
 
 @app.post("/api/genie/ask")
-async def ask_genie(req: GenieQueryRequest):
-    return await db_service.ask_genie(question=req.question)
+async def ask_genie(req: GenieQueryRequest, request: Request):
+    await _authorize(request)
+    user_token = None
+    if settings.running_on_databricks_apps and settings.databricks_genie_on_behalf_of_user:
+        user_token = request.headers.get("x-forwarded-access-token")
+    return await _databricks_call(db_service.ask_genie(question=req.question, user_token=user_token))
+
+
+def _reviewer(request: Request, req: ApproveRequest) -> str:
+    """
+    Who approved. On Databricks Apps the platform signs the user in and forwards their identity, so
+    approved_by is the real account. Running locally there is no sign-in, so the name typed on the
+    page is recorded and marked as self-declared.
+    """
+    # Only trust the header behind the Databricks Apps proxy: anywhere else a caller could send it.
+    email = request.headers.get("x-forwarded-email") if settings.running_on_databricks_apps else None
+    if email:
+        return email[:200]
+    return f"{req.reviewer[:80]} (self-declared)"

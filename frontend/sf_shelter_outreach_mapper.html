@@ -585,7 +585,7 @@
           </div>
           <div>
             <h3 class="font-editorial text-lg font-bold">Ask Databricks AI/BI Genie</h3>
-            <p class="text-[11px] font-mono text-stone-300">Querying sapiens_sf.civic.shelter_capacity &amp; outreach_observations</p>
+            <p class="text-[11px] font-mono text-stone-300">Genie space over sapiens_sf.homelessness (via the backend)</p>
           </div>
         </div>
         <button onclick="closeGenieModal()" class="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 cursor-pointer">
@@ -632,14 +632,17 @@
         <!-- Genie Answer & Generated SQL Output -->
         <div id="genie-output-box" class="hidden rounded-xl bg-white border border-stone-300 p-4 space-y-3">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
-              GEMINI × DATABRICKS AI/BI GENIE
+            <span id="genie-mode-badge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+              DATABRICKS AI/BI GENIE
             </span>
-            <span class="text-[11px] font-mono text-emerald-700">Executed in 180ms</span>
+            <span id="genie-timing" class="text-[11px] font-mono text-emerald-700"></span>
           </div>
           <p id="genie-answer-text" class="text-sm text-stone-800 leading-relaxed"></p>
-          <div class="space-y-1">
-            <div class="text-[10px] font-mono uppercase text-stone-400">Generated Databricks SQL</div>
+          <div id="genie-rows-box" class="hidden overflow-x-auto">
+            <table id="genie-rows-table" class="text-[11px] font-mono w-full border-collapse"></table>
+          </div>
+          <div id="genie-sql-box" class="space-y-1">
+            <div class="text-[10px] font-mono uppercase text-stone-400">SQL Genie ran on Databricks</div>
             <pre id="genie-sql-text" class="text-[11px] font-mono bg-[#1F1B18] text-amber-300 p-3 rounded-lg overflow-x-auto"></pre>
           </div>
         </div>
@@ -684,21 +687,34 @@
 
         <div class="space-y-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-mono font-bold text-ink">DATABRICKS UNITY CATALOG SCHEMA (sapiens_sf.civic)</span>
-            <button onclick="copyCivicDDL()" class="text-[11px] font-mono text-blue-700 hover:underline cursor-pointer">Copy SQL DDL</button>
+            <span class="text-[11px] font-mono font-bold text-ink">DATABRICKS UNITY CATALOG SCHEMA (sapiens_sf.homelessness · full DDL in databricks/setup.sql)</span>
+            <button onclick="copyCivicDDL()" class="text-[11px] font-mono text-blue-700 hover:underline cursor-pointer">Copy schema summary</button>
           </div>
-          <pre id="civic-ddl-block" class="text-[11px] font-mono bg-[#1F1B18] text-emerald-300 p-3 rounded-xl overflow-x-auto">CREATE TABLE IF NOT EXISTS sapiens_sf.civic.outreach_observations (
-  site_id STRING,
-  site_name STRING,
-  district STRING,
-  site_type STRING,
-  bed_status STRING,
-  capacity_or_pit_count INT,
-  address STRING,
-  coords STRUCT&lt;lat: DOUBLE, lng: DOUBLE&gt;,
-  percia_trigger STRING,
-  field_note STRING,
-  updated_at TIMESTAMP
+          <pre id="civic-ddl-block" class="text-[11px] font-mono bg-[#1F1B18] text-emerald-300 p-3 rounded-xl overflow-x-auto">-- Bronze: consented field captures (no photos stored; location rounded to ~110 m)
+CREATE TABLE IF NOT EXISTS sapiens_sf.homelessness.bronze_field_observations (
+  event_id STRING NOT NULL, captured_at TIMESTAMP NOT NULL, neighborhood STRING,
+  latitude DOUBLE, longitude DOUBLE, percia_watch_rule STRING NOT NULL,
+  detected_need_category STRING, recommended_aid STRING, urgency STRING,
+  field_summary STRING, navigator_reflection_prompt STRING,
+  consent_given BOOLEAN, consent_method STRING, consent_recorded_by STRING, ...
+) USING DELTA;
+
+-- Silver: shelter sites, capacity and closure risk
+CREATE TABLE IF NOT EXISTS sapiens_sf.homelessness.silver_shelter_sites (
+  site_id STRING NOT NULL, site_name STRING NOT NULL, site_type STRING NOT NULL,
+  neighborhood STRING NOT NULL, address STRING NOT NULL,
+  latitude DOUBLE NOT NULL, longitude DOUBLE NOT NULL,
+  total_capacity INT, occupied_beds INT, available_beds INT, waitlist_count INT,
+  occupancy_rate DOUBLE, closure_risk_flag BOOLEAN, access_pathway STRING,
+  last_updated TIMESTAMP
+) USING DELTA;
+
+-- Gold: KPIs and ai_query() proposals; every proposal starts PENDING_REVIEW
+CREATE TABLE IF NOT EXISTS sapiens_sf.homelessness.gold_intervention_kpis (
+  kpi_id STRING NOT NULL, report_date DATE NOT NULL, neighborhood STRING NOT NULL,
+  subpopulation STRING NOT NULL, sheltered_count INT, unsheltered_est INT,
+  available_beds INT, waitlist_count INT, bottleneck_flag STRING,
+  ai_generated_action STRING, human_review_status STRING, approved_by STRING, ...
 ) USING DELTA;</pre>
         </div>
       </div>
@@ -1831,40 +1847,77 @@
       const btn = document.getElementById('genie-submit-btn');
       const outBox = document.getElementById('genie-output-box');
       const ansText = document.getElementById('genie-answer-text');
+      const sqlBox = document.getElementById('genie-sql-box');
       const sqlText = document.getElementById('genie-sql-text');
+      const rowsBox = document.getElementById('genie-rows-box');
+      const badge = document.getElementById('genie-mode-badge');
+      const timing = document.getElementById('genie-timing');
 
       btn.disabled = true;
       btn.textContent = 'Running...';
       outBox.classList.remove('hidden');
-      ansText.textContent = 'Databricks AI/BI Genie is querying shelter capacity, PIT corridor counts, and Percia outreach logs...';
+      sqlBox.classList.add('hidden');
+      rowsBox.classList.add('hidden');
+      timing.textContent = '';
+      badge.textContent = 'DATABRICKS AI/BI GENIE';
+      ansText.textContent = 'Asking the Databricks Genie space...';
 
-      const sanitized = question.replace(/'/g, "''");
-      sqlText.textContent = `SELECT site_name, district, site_type, bed_status, capacity_label, address\nFROM sapiens_sf.civic.outreach_observations\nWHERE ai_query('databricks-meta-llama-3-3-70b-instruct', CONCAT('Relevant to: ${sanitized}? ', site_name, ' ', district, ' ', quote)) = 'true'\nORDER BY district, bed_status;`;
+      const started = performance.now();
+      let genie = null;
+      let backendError = '';
+      try {
+        const resp = await fetch(`${OUTREACH_API_BASE}/api/genie/ask`, {
+          method: 'POST', headers: apiHeaders(), body: JSON.stringify({ question })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok) genie = data;
+        else backendError = data.detail || `HTTP ${resp.status}`;
+      } catch (err) {
+        backendError = 'backend unreachable';
+      }
 
-      const sysPrompt = "You are Databricks AI/BI Genie for the San Francisco Shelter & Outreach Mapper. Answer concisely, empathetically, and accurately using ONLY the provided SF shelter and PIT outreach dataset. Cite specific shelter names, addresses, open bed counts, and SFHOT/311 access rules.";
-      const contextPayload = `Question: ${question}\n\nSF Civic Sites & Shelter Data:\n${JSON.stringify(SF_CIVIC_SITES.map(s => ({
-        name: s.name,
-        district: s.district,
-        type: s.type,
-        status: s.status,
-        capacity: s.capacityLabel,
-        address: s.address,
-        access: s.access
-      })), null, 2)}\n\nRecent Field Notes:\n${JSON.stringify(fieldNotes, null, 2)}`;
-
-      const responseText = await callGeminiCivicSynthesis(contextPayload, sysPrompt);
-
-      if (responseText) {
-        ansText.textContent = responseText;
+      if (genie) {
+        // Real backend answer. Only SQL that Genie actually ran is shown.
+        badge.textContent = genie.mode === 'LIVE_API' ? 'DATABRICKS AI/BI GENIE · LIVE' : 'GENIE · SIMULATION (not configured)';
+        timing.textContent = `${Math.round(performance.now() - started)} ms`;
+        ansText.textContent = genie.answer || '';
+        if (genie.sql_executed) {
+          sqlText.textContent = genie.sql_executed;
+          sqlBox.classList.remove('hidden');
+        }
+        renderGenieRows(genie.columns || [], genie.rows || []);
       } else {
-        // Intelligent offline fallback
-        const openSites = SF_CIVIC_SITES.filter(s => s.status === 'Open Beds');
-        ansText.textContent = `Across San Francisco, ${openSites.length} sites currently report open beds or immediate walk-in availability, including SoMa RISE Center (1076 Howard St — 11 wellness beds open), ECS Sanctuary Shelter (201 8th St — 7 adult beds open), Embarcadero SAFE Navigation Center (575 Beale St — 6 beds open), and Next Door Shelter (1001 Polk St — 9 beds open).`;
+        // Offline fallback: Gemini over this page's own data. Labelled as such; no SQL ran.
+        badge.textContent = 'OFFLINE · GEMINI OVER PAGE DATA (NOT GENIE)';
+        ansText.textContent = `Genie unavailable (${backendError}). Answering from this page's data instead...`;
+        const sysPrompt = "You answer questions for the San Francisco Shelter & Outreach Mapper using ONLY the provided site list and field notes. Be concise and empathetic. If the data does not answer the question, say so.";
+        const contextPayload = `Question: ${question}\n\nSF Civic Sites & Shelter Data:\n${JSON.stringify(SF_CIVIC_SITES.map(s => ({
+          name: s.name, district: s.district, type: s.type, status: s.status,
+          capacity: s.capacityLabel, address: s.address, access: s.access
+        })), null, 2)}\n\nRecent Field Notes:\n${JSON.stringify(fieldNotes, null, 2)}`;
+        const responseText = await callGeminiCivicSynthesis(contextPayload, sysPrompt);
+        timing.textContent = `${Math.round(performance.now() - started)} ms`;
+        if (responseText) {
+          ansText.textContent = responseText;
+        } else {
+          const openSites = SF_CIVIC_SITES.filter(s => s.status === 'Open Beds');
+          ansText.textContent = `Offline: Genie and Gemini are both unavailable. From this page's data, ${openSites.length} sites are marked "Open Beds": ${openSites.map(s => s.name).join(', ')}.`;
+        }
       }
 
       btn.disabled = false;
       btn.innerHTML = `<i data-lucide="send" class="w-3.5 h-3.5"></i><span>Run Genie</span>`;
       lucide.createIcons();
+    }
+
+    function renderGenieRows(columns, rows) {
+      const box = document.getElementById('genie-rows-box');
+      const table = document.getElementById('genie-rows-table');
+      if (!columns.length || !rows.length) { box.classList.add('hidden'); table.innerHTML = ''; return; }
+      const head = `<tr>${columns.map(c => `<th class="text-left px-2 py-1 border-b border-stone-300">${escapeHtml(c)}</th>`).join('')}</tr>`;
+      const body = rows.map(r => `<tr>${r.map(v => `<td class="px-2 py-1 border-b border-stone-100">${escapeHtml(v ?? '')}</td>`).join('')}</tr>`).join('');
+      table.innerHTML = head + body;
+      box.classList.remove('hidden');
     }
 
     // =========================================================================
