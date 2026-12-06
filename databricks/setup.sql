@@ -86,16 +86,21 @@ TBLPROPERTIES (delta.enableChangeDataFeed = true);
 -- SEED DATA: San Francisco 2026 PIT Count & HSH Shelter Capacity Signals
 -- ============================================================================
 
-INSERT INTO sapiens_sf.homelessness.silver_shelter_sites VALUES
+-- INSERT OVERWRITE replaces the reference rows, so this script is safe to re-run.
+INSERT OVERWRITE sapiens_sf.homelessness.silver_shelter_sites VALUES
   ('site_soma_rise', 'SoMa RISE Center', 'Drop-In / RISE', 'SoMa', '1076 Howard St, San Francisco, CA 94103', 37.7789, -122.4084, 75, 64, 11, 0, 0.853, false, 'Walk-in / SFHOT referral; 24/7 sobriety & stabilization', current_timestamp()),
   ('site_ecs_10th', 'ECS Sanctuary & Navigation', 'Congregate Shelter', 'SoMa', '123 10th St, San Francisco, CA 94103', 37.7753, -122.4143, 200, 192, 8, 24, 0.960, false, 'Coordinated Entry / SF311 adult shelter reservation', current_timestamp()),
   ('site_swords_vet', 'Swords to Plowshares Drop-In', 'Drop-In / RISE', 'SoMa', '1060 Howard St, San Francisco, CA 94103', 37.7793, -122.4079, 60, 48, 12, 5, 0.800, false, 'Veteran walk-in (DD-214 / VA enrollment assistance)', current_timestamp()),
   ('site_711_post', '711 Post Street Shelter', 'Congregate Shelter', 'Tenderloin', '711 Post St, San Francisco, CA 94109', 37.7876, -122.4137, 280, 260, 20, 45, 0.929, true, 'Adult Coordinated Entry (Scheduled closure transition)', current_timestamp()),
   ('site_embarcadero_safe', 'Embarcadero SAFE Navigation Center', 'Navigation Center', 'Embarcadero', '565 Beale St, San Francisco, CA 94105', 37.7863, -122.3905, 200, 196, 4, 38, 0.980, true, 'SFHOT street outreach placement (Planned closure site)', current_timestamp()),
   ('site_mission_cabins', 'Mission Cabins & Family Access', 'Navigation Center', 'Mission', '1979 Mission St, San Francisco, CA 94103', 37.7654, -122.4196, 120, 118, 2, 142, 0.983, false, 'Compass Family Access Point & SFHOT referral', current_timestamp()),
-  ('zone_soma_3rd_5th', 'SoMa 3rd–5th St Outreach Corridor', 'Street Outreach Zone', 'SoMa', 'Howard & 4th St Corridor, San Francisco, CA 94103', 0, 0, 0, 215, 0.0, false, 'SFHOT Mobile Team (628-652-8000) & SF311 dispatch', current_timestamp());
+  -- Street outreach zone: no beds, so capacity/occupancy are NULL (not 0); 215 = corridor waitlist referrals.
+  ('zone_soma_3rd_5th', 'SoMa 3rd–5th St Outreach Corridor', 'Street Outreach Zone', 'SoMa', 'Howard & 4th St Corridor, San Francisco, CA 94103', 37.7812, -122.3998, NULL, NULL, NULL, 215, NULL, false, 'SFHOT Mobile Team (628-652-8000) & SF311 dispatch', current_timestamp());
 
-INSERT INTO sapiens_sf.homelessness.gold_intervention_kpis VALUES
+-- MERGE on kpi_id: re-running the script restores missing seed KPIs without duplicating them or
+-- touching AI proposals (kpi_ai_*) or review decisions made since.
+MERGE INTO sapiens_sf.homelessness.gold_intervention_kpis AS t
+USING (SELECT * FROM VALUES
   ('kpi_2026_fam_01', DATE '2026-12-01', 'Mission / SoMa', 'Family', 1013, 461, 2, 670, 15.0, 'FAMILY_WAITLIST_SPIKE',
    'Convert 60 underutilized adult congregate beds and expand rapid hotel/master-lease family vouchers near Mission/SoMa school corridors; deploy 2 bilingual Compass navigators between 6–9 AM.',
    85, 'PENDING_REVIEW', NULL, current_timestamp()),
@@ -104,4 +109,20 @@ INSERT INTO sapiens_sf.homelessness.gold_intervention_kpis VALUES
    424, 'APPROVED_FOR_SFHOT', 'Lead Outreach Coordinator', current_timestamp()),
   ('kpi_2026_vet_03', DATE '2026-12-01', 'SoMa (Howard St Corridor)', 'Veteran', 118, 209, 12, 19, -44.0, 'UNSHELTERED_VETERAN_SHARE',
    'Pair Swords to Plowshares (1060 Howard St) peer navigators with SFHOT afternoon sweeps along 3rd–5th St to connect the 64% unsheltered veteran cohort directly to HUD-VASH vouchers.',
-   45, 'PENDING_REVIEW', NULL, current_timestamp());
+   45, 'PENDING_REVIEW', NULL, current_timestamp())
+  AS v(kpi_id, report_date, neighborhood, subpopulation, sheltered_count, unsheltered_est, available_beds,
+       waitlist_count, wow_unsheltered_delta_pct, bottleneck_flag, ai_generated_action, expected_bed_impact,
+       human_review_status, approved_by, updated_at)) AS s
+ON t.kpi_id = s.kpi_id
+WHEN NOT MATCHED THEN INSERT *;
+
+-- ============================================================================
+-- DATABRICKS APPS: grant the app's service principal access (README section 5).
+-- Replace <app-sp-application-id> with the app's service principal application ID
+-- (Apps -> your app -> Authorization), then uncomment and run.
+-- ============================================================================
+-- GRANT USE CATALOG ON CATALOG sapiens_sf TO `<app-sp-application-id>`;
+-- GRANT USE SCHEMA ON SCHEMA sapiens_sf.homelessness TO `<app-sp-application-id>`;
+-- GRANT SELECT ON TABLE sapiens_sf.homelessness.silver_shelter_sites TO `<app-sp-application-id>`;
+-- GRANT SELECT, MODIFY ON TABLE sapiens_sf.homelessness.bronze_field_observations TO `<app-sp-application-id>`;
+-- GRANT SELECT, MODIFY ON TABLE sapiens_sf.homelessness.gold_intervention_kpis TO `<app-sp-application-id>`;
