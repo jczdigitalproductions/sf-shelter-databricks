@@ -7,6 +7,10 @@
 
 ---
 
+![SF Shelter & Outreach Mapper: San Francisco map of shelters, navigation centers and outreach zones with filters, a Percia live camera panel in Field Notes, and the 6th & Howard Outreach Corridor site details](docs/screenshot.png)
+
+<sub>The mapper with a live Percia camera (iPhone) in Field Notes and the 6th &amp; Howard outreach corridor selected. Captured before the Databricks restyle; the current page uses the colors and type in <code>docs/DESIGN.md</code>.</sub>
+
 ## Features at a glance
 
 | | Feature | What it does | Where |
