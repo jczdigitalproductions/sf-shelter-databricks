@@ -1,0 +1,26 @@
+# Databricks Apps runtime config (https://docs.databricks.com/aws/en/dev-tools/databricks-apps/app-runtime).
+# Deploy from the repo root: the backend lives in backend/, the page in frontend/.
+# DATABRICKS_HOST, DATABRICKS_CLIENT_ID, DATABRICKS_CLIENT_SECRET and DATABRICKS_APP_NAME are set by
+# the platform for the app's service principal, so no token goes in this file.
+command: ["uvicorn", "main:app", "--app-dir", "backend"]
+
+env:
+  # Each valueFrom names a resource key you add to the app (Apps UI -> Edit -> App resources).
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: sql-warehouse          # SQL warehouse, permission: Can use
+  - name: DATABRICKS_GENIE_SPACE_ID
+    valueFrom: genie-space            # Genie space, permission: Can run
+  - name: DATABRICKS_LLM_ENDPOINT
+    valueFrom: serving-endpoint       # e.g. databricks-meta-llama-3-3-70b-instruct, permission: Can query
+  - name: GEMINI_API_KEY
+    valueFrom: gemini-api-key         # Secret resource, permission: Can read
+  - name: DATABRICKS_CATALOG
+    value: sapiens_sf
+  - name: DATABRICKS_SCHEMA
+    value: homelessness
+  - name: APP_MODE
+    value: live
+  # Ask Genie as the signed-in user (Unity Catalog permissions apply per person).
+  # Needs user authorization enabled for the app with the Genie scope; set to "true" after enabling it.
+  - name: DATABRICKS_GENIE_ON_BEHALF_OF_USER
+    value: "false"
